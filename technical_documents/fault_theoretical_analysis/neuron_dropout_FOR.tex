@@ -66,6 +66,7 @@ with threshold $V_{\mathrm{th}}$, reset to $V_{\mathrm{reset}}$, spikes $s_j$ an
   \sum_{k=0}^{\infty} c_k(\alpha) = 0
   \end{equation}
 \end{lemma}
+\textbf{TODO: Finish proof}
 \begin{proof}
   We first show the ratio 
   \[
@@ -103,7 +104,39 @@ The linear theory needs each neuron's spike output written as a smooth function 
 V^{f}_{i,n} = \Delta t^{\alpha}\left( -\frac{V^{f}_{i,n-1} - V_{\mathrm{rest}}}{\tau_m} + I_{i,n} + b \right) - \sum_{k=1}^{L} c_k \, V^{f}_{i,n-k}.
 \label{eq:vfree}
 \end{equation}
-Around a stationary operating point, each neuron's spike output is replaced by its linear response in the free potential:
+
+\begin{lemma}
+  Suppose $N\in\mathbb{N}$ is the number of neurons in our network and let $\{V^f\}_{n\in\mathbb{Z}}$ be an $N$-dimensional vector sequence consisting of free membrane potentials defined in (\ref{eq:vfree}). Suppose further that for any input drive, $V^f_n = \bf{0}$ for $n < 0$. Then $V^f$ is a linear system.
+\end{lemma}
+\begin{proof}
+Let $d_n = \frac{V_{rest}}{\tau_m} + I_n + b$ be an input drive sequence. Then we can write $V^f_n$ as
+\begin{equation}
+  V^f_n = \Delta t^\alpha\left( -\frac{V^f_{n-1}}{\tau_m} + d_n\right) - \sum_{k=1}^L c_kV^f_{n-k}
+\end{equation}
+Let $H\{\cdot\}$ be the system response to an input drive; i.e., $H\{d_n\} = V^f_n$. Let $d_n, e_n$ be input drives, and let $\lambda, \mu$ be scalars.
+Suppose $X_n = H\{d_n\}$, $Y_n = H\{e_n\}$, $Z_n = H\{\lambda d_n + \mu e_n\}$, and $U_n = \lambda X_n + \mu Y_n$. It suffices to show $Z_n = U_n$.
+
+We use strong induction to show this equality. Notice that the base case is satisfied by assumption, since $X_n = Y_n = Z_n = U_n = bf{0}$ for $n < 0$.
+Next fix $n\in\mathbb{Z}$ and suppose $Z_m = U_m$ for all $m < n$. Then we can expand $Z_n$ and substitute as follows:
+\[
+Z_n = \Delta t^\alpha\left(-\frac{Z_{n-1}}{\tau_m} + \lambda d_n + \mu e_n \right) - \sum_{k=1}^{L}c_k Z_{n-k}
+\]
+\[
+= \Delta t^\alpha\left(-\frac{U_{n-1}}{\tau_m} + \lambda d_n + \mu e_n \right) - \sum_{k=1}^{L}c_k U_{n-k}
+\]
+\[
+= \Delta t^\alpha\left(-\frac{\lambda X_{n-1} + \mu Y_{n-1}}{\tau_m} + \lambda d_n + \mu e_n \right) - \sum_{k=1}^{L}c_k\left( \lambda X_{n-k} + \mu Y_{n-k} \right)
+\]
+\[
+= \lambda\left(\Delta t^\alpha\left(-\frac{X_{n-1}}{\tau_m} \right) - \sum_{k=1}^L c_k X_{n-k} \right) + \mu\left(\Delta t^\alpha\left( -\frac{Y_{n-1}}{\tau_m} + e_n  \right) - \sum_{k=1}^{L}c_k Y_{n-k}  \right)
+\]
+\[
+= \lambda X_n + \mu Y_n = U_n
+\]
+\end{proof}
+
+
+By removing the threshold-reset logic, the free membrane potential becomes a linear system; however, there is still the question of input drive $d_n = \frac{V_{rest}}{\tau_m} + I_n + b$. In the nonlinear model $I_n = Ws_{n-1} + W^{in}u_n$, where $s_{n-1}\in\{0,1\}^{N}$ is the spike output. Around a stationary operating point, we replace each neuron's spike output by its linear response in the free potential:
 \begin{equation}
 s_{j,n} \approx r_j + \gamma_j \left( V^{f}_{j,n} - \bar V_j \right).
 \label{eq:spikelin}
