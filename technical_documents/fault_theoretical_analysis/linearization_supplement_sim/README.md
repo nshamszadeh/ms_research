@@ -7,7 +7,7 @@ Run `./generate.sh` to rebuild everything into `data/`, or `./generate.sh <dir>`
 | Output | Used for |
 |---|---|
 | `trace.dat` | Figure 1: free and actual potential over 120 steps |
-| `fi.dat` | Figure 2: f–I curve with and without input noise |
+| `fi.dat` | Figure 2: f–I curve with and without input noise (also Figure 1 of `../neuron_dropout_FOR.tex`) |
 | `gain_a05.dat`, `gain_a1.dat` | Figure 3: gain from free potential to rate against input period |
 | `numbers.txt` | operating points, γ from the sweep, step-by-step and windowed regression slopes, and the drive a target receives compared with the linear prediction (main document, Section 6.4) |
 

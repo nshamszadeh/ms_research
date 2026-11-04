@@ -49,6 +49,8 @@ The derivations use the GL-FLIF model and the information measures of Mastin et 
 
 The analysis linearizes the spiking GL-FLIF reservoir of Mastin et al.~\cite{mastin2026} into a linear fractional-order network. That model is exactly solvable, and its predictions are then checked against the spiking model.
 
+Throughout, the \emph{golden run} is the fault-free reference run, as the term is used in fault-injection testing: the same network, input and initial state as a faulty run, with no fault injected. Comparing the two runs step by step isolates the fault's effect. This needs the system to be repeatable: SPIRES is deterministic, and the HiL rig can replay the same input with and without the fault. Quantities such as mean rates and gains are measured from the golden run before any fault is injected.
+
 \subsection{The GL-FLIF reservoir}
 
 Each neuron $i$ follows Algorithm~1 of~\cite{mastin2026}, with Gr\"unwald--Letnikov coefficients $c_k = (-1)^k\binom{\alpha}{k}$ and a history buffer of length $L$:
@@ -58,7 +60,7 @@ V_{i,n} = \Delta t^{\alpha}\left( -\frac{V_{i,n-1} - V_{\mathrm{rest}}}{\tau_m} 
 I_{i,n} = \sum_j W_{ij}\, s_{j,n-1} + \sum_m W^{\mathrm{in}}_{im}\, u_{m,n},
 \label{eq:glflif}
 \end{equation}
-with threshold $V_{\mathrm{th}}$, reset to $V_{\mathrm{reset}}$, spikes $s_j$ and a linear readout $y_n = W_{\mathrm{out}} x_n$. For $0<\alpha<1$, every $c_k$ with $k\ge 1$ is negative and $\sum_{k\ge 0} c_k = 0$. So $-\sum_k c_k V_{n-k}$ is a weighted average of past potentials whose weights $|c_k|$ decay as $k^{-1-\alpha}$. For $\alpha=1$ only $c_1=-1$ survives and the update reduces to the forward-Euler LIF neuron.
+with threshold $V_{\mathrm{th}}$, reset to $V_{\mathrm{reset}}$, spikes $s_j$, external input signals $u_{m,n}$ entering through the input weights $W^{\mathrm{in}}$, and a linear readout $y_n = W_{\mathrm{out}} x_n$. For $0<\alpha<1$, every $c_k$ with $k\ge 1$ is negative and $\sum_{k\ge 0} c_k = 0$. So $-\sum_k c_k V_{n-k}$ is a weighted average of past potentials whose weights $|c_k|$ decay as $k^{-1-\alpha}$. For $\alpha=1$ only $c_1=-1$ survives and the update reduces to the forward-Euler LIF neuron.
 
 \begin{lemma}
   For $0<\alpha < 1$ and $k\geq 1$ every $c_k(\alpha)$ is negative and
@@ -173,11 +175,55 @@ s_{j,n} \approx r_j + \gamma_j \left( V^{f}_{j,n} - \bar V_j \right).
 \label{eq:spikelin}
 \end{equation}
 \begin{itemize}
-  \item \textbf{$r_j$, the mean rate}, in spikes per step. Since $s_{j,n} \in \{0,1\}$, it is the probability that neuron $j$ spikes in a given step. It is measured from the golden run as the time average of $s_{j,n}$ after the initial transient, or computed from the mean-field condition $r_j = f_j(\bar I_j)$, with $\bar I_j = \sum_k W_{jk} r_k + \sum_m W^{\mathrm{in}}_{jm} \bar u_m$ and $f_j$ the neuron's $f$--$I$ curve (below).
+  \item \textbf{$r_j$, the mean rate}, in spikes per step. Since $s_{j,n} \in \{0,1\}$, it is the probability that neuron $j$ spikes in a given step. It is measured from the golden run as the time average of $s_{j,n}$ after the initial transient, or computed from the mean-field condition $r_j = f_j(\bar I_j)$, with $\bar I_j = \sum_k W_{jk} r_k + \sum_m W^{\mathrm{in}}_{jm} \bar u_m$, where $\bar u_m$ is the time average of $u_{m,n}$, and $f_j$ the neuron's $f$--$I$ curve (below).
   \item \textbf{$\bar V_j$, the mean free potential} at the operating point: $\bar V_j = G_{\mathrm{DC}} \left( V_{\mathrm{rest}}/\tau_m + \bar I_j + b \right)$, where $G_{\mathrm{DC}} = \left( 1/\tau_m + \varepsilon_L/\Delta t^{\alpha} \right)^{-1}$ is the DC gain of the membrane filter and $\varepsilon_L$ is the truncation leak of Eq.~\eqref{eq:epsL}. For an untruncated buffer, $G_{\mathrm{DC}} = \tau_m$ and $\bar V_j = V_{\mathrm{rest}} + \tau_m (\bar I_j + b)$. It is not the mean of the actual, reset-sawtooth potential.
-  \item \textbf{$\gamma_j$, the gain per unit free potential}: $\gamma_j = f_j'(\bar I_j) / G_{\mathrm{DC}}$. The $f$--$I$ curve $f_j(I)$ gives the firing rate ($f$, for frequency) as a function of mean input $I$, and its slope $f_j'$ at the operating point is the $f$--$I$ gain. Dividing by $G_{\mathrm{DC}}$ makes the linear model reproduce the $f$--$I$ curve at DC, since a change $\Delta I$ in mean input moves the free potential by $G_{\mathrm{DC}}\,\Delta I$.
+  \item \textbf{$\gamma_j$, the gain per unit free potential}: $\gamma_j = f_j'(\bar I_j) / G_{\mathrm{DC}}$. Here $f_j'(\bar I_j)$ is the slope of neuron $j$'s $f$--$I$ curve at the operating point, defined below. Dividing by $G_{\mathrm{DC}}$ makes the linear model reproduce the $f$--$I$ curve at DC, since a change $\Delta I$ in mean input moves the free potential by $G_{\mathrm{DC}}\,\Delta I$.
 \end{itemize}
-The $f$--$I$ curve here is the \emph{noise-averaged} one: rate against mean input, with input fluctuations held at the variance neuron $j$ sees in the golden run. The reservoir is driven, and those fluctuations smooth the curve near the rheobase, where the deterministic curve's slope diverges. The curve depends on $\alpha$ (Mastin et al.~\cite{mastin2026} show that lower $\alpha$ raises the effective rheobase), on $L$ and on the fixed-point format, so $\gamma_j$ does too.
+\paragraph{The $f$--$I$ curve.} The $f$--$I$ curve $f_j$ gives neuron $j$'s firing rate ($f$ for frequency), in spikes per step, as a function of its mean input. Concretely, drive a single copy of neuron $j$ with input $I_n = \bar I + \xi_n$, where the fluctuations $\xi_n$ have zero mean and fixed statistics, and record its long-run spike frequency:
+\begin{equation}
+f_j(\bar I) = \lim_{T \to \infty} \frac{1}{T} \sum_{n=1}^{T} s_{j,n},
+\label{eq:fI}
+\end{equation}
+assumed to exist for stationary input. The operating point satisfies $r_j = f_j(\bar I_j)$, and the slope $f_j'(\bar I_j)$ is the $f$--$I$ gain.
+
+Without input fluctuations ($\xi_n = 0$), the curve has two features that rule out a tangent line. First, it starts abruptly. With constant input the free potential settles at $G_{\mathrm{DC}}(V_{\mathrm{rest}}/\tau_m + \bar I + b)$, so the neuron starts firing once that level reaches threshold, at the \emph{rheobase}
+\[
+I_{\mathrm{rh}} = \frac{V_{\mathrm{th}}}{G_{\mathrm{DC}}} - \frac{V_{\mathrm{rest}}}{\tau_m} - b,
+\]
+and the slope there is infinite. For the integer-order LIF neuron this is a short calculation. Take $V_{\mathrm{rest}} = V_{\mathrm{reset}} = 0$, $b = 0$ and constant input $I > V_{\mathrm{th}}/\tau_m$. In continuous time, starting from reset, $V(t) = I\tau_m(1 - e^{-t/\tau_m})$ reaches threshold at
+\[
+T(I) = \tau_m \ln \frac{I\tau_m}{I\tau_m - V_{\mathrm{th}}}, \qquad f(I) = \frac{1}{T(I)}, \qquad f'(I) = -\frac{T'(I)}{T(I)^2}.
+\]
+As $I$ decreases to $V_{\mathrm{th}}/\tau_m$, $T'(I) \approx -\tau_m^2/(I\tau_m - V_{\mathrm{th}}) \to -\infty$ while $T^2$ grows only like a squared logarithm, so $f'(I) \to +\infty$. Second, in discrete time a noiseless neuron's period is a whole number of steps, so at constant input its rate can only take the values $1, 1/2, 1/3, \dots$, and the curve is a staircase. Figure~\ref{fig:fi} shows both effects for a GL-FLIF neuron.
+
+The linearization therefore uses the \emph{noise-averaged} curve: Eq.~\eqref{eq:fI} with the input fluctuations held at those neuron $j$ sees in the golden run. The reservoir is driven, and those fluctuations smooth away both the infinite slope and the staircase, leaving a curve that is nearly straight above the rheobase. Eq.~\eqref{eq:spikelin} is its tangent line at the operating point, converted to units of free potential by dividing the slope by $G_{\mathrm{DC}}$, which gives $\gamma_j$. The curve depends on $\alpha$ (Mastin et al.~\cite{mastin2026} show that lower $\alpha$ raises the effective rheobase), on $L$ and on the fixed-point format, so $\gamma_j$ does too.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.92\textwidth, height=7cm,
+  xmin=0, xmax=0.5, ymin=0, ymax=0.4,
+  xlabel={Mean input $\bar I$}, ylabel={Firing rate $r$ (spikes per step)},
+  xtick={0,0.1,0.2,0.3,0.4,0.5}, scaled x ticks=false, xticklabel style={/pgf/number format/fixed},
+  tick label style={font=\small}, label style={font=\small},
+  legend style={font=\small, draw=none, fill=white, fill opacity=0.85, text opacity=1, at={(0.02,0.98)}, anchor=north west},
+  axis line style={gray!60}, grid=major, grid style={gray!15},
+]
+\addplot[thick, gray] coordinates {(0.000,0.0000) (0.005,0.0000) (0.010,0.0000) (0.015,0.0000) (0.020,0.0000) (0.025,0.0000) (0.030,0.0000) (0.035,0.0000) (0.040,0.0000) (0.045,0.0000) (0.050,0.0000) (0.055,0.0000) (0.060,0.0000) (0.065,0.0000) (0.070,0.0000) (0.075,0.0000) (0.080,0.0000) (0.085,0.0000) (0.090,0.0000) (0.095,0.0000) (0.100,0.0000) (0.105,0.0000) (0.110,0.0000) (0.115,0.0000) (0.120,0.0000) (0.125,0.0000) (0.130,0.0000) (0.135,0.0000) (0.140,0.0000) (0.145,0.0000) (0.150,0.0000) (0.155,0.0000) (0.160,0.0000) (0.165,0.0000) (0.170,0.0000) (0.175,0.0161) (0.180,0.0256) (0.185,0.0335) (0.190,0.0417) (0.195,0.0486) (0.200,0.0556) (0.205,0.0625) (0.210,0.0696) (0.215,0.0769) (0.220,0.0833) (0.225,0.0900) (0.230,0.0952) (0.235,0.1000) (0.240,0.1087) (0.245,0.1111) (0.250,0.1212) (0.255,0.1250) (0.260,0.1323) (0.265,0.1405) (0.270,0.1429) (0.275,0.1482) (0.280,0.1557) (0.285,0.1667) (0.290,0.1667) (0.295,0.1667) (0.300,0.1778) (0.305,0.1846) (0.310,0.1940) (0.315,0.2000) (0.320,0.2000) (0.325,0.2000) (0.330,0.2075) (0.335,0.2158) (0.340,0.2222) (0.345,0.2308) (0.350,0.2400) (0.355,0.2500) (0.360,0.2500) (0.365,0.2500) (0.370,0.2500) (0.375,0.2500) (0.380,0.2500) (0.385,0.2632) (0.390,0.2727) (0.395,0.2832) (0.400,0.2857) (0.405,0.2917) (0.410,0.3000) (0.415,0.3077) (0.420,0.3200) (0.425,0.3333) (0.430,0.3333) (0.435,0.3333) (0.440,0.3333) (0.445,0.3333) (0.450,0.3333) (0.455,0.3333) (0.460,0.3333) (0.465,0.3333) (0.470,0.3333) (0.475,0.3333) (0.480,0.3333) (0.485,0.3529) (0.490,0.3636) (0.495,0.3750) (0.500,0.3750)};
+\addlegendentry{no noise}
+\addplot[thick, blue!75!black] coordinates {(0.000,0.0000) (0.005,0.0000) (0.010,0.0000) (0.015,0.0000) (0.020,0.0000) (0.025,0.0000) (0.030,0.0000) (0.035,0.0000) (0.040,0.0000) (0.045,0.0000) (0.050,0.0000) (0.055,0.0000) (0.060,0.0000) (0.065,0.0000) (0.070,0.0000) (0.075,0.0000) (0.080,0.0000) (0.085,0.0000) (0.090,0.0001) (0.095,0.0001) (0.100,0.0004) (0.105,0.0008) (0.110,0.0015) (0.115,0.0028) (0.120,0.0044) (0.125,0.0067) (0.130,0.0093) (0.135,0.0128) (0.140,0.0163) (0.145,0.0205) (0.150,0.0248) (0.155,0.0288) (0.160,0.0332) (0.165,0.0382) (0.170,0.0432) (0.175,0.0479) (0.180,0.0536) (0.185,0.0583) (0.190,0.0623) (0.195,0.0674) (0.200,0.0725) (0.205,0.0783) (0.210,0.0831) (0.215,0.0877) (0.220,0.0929) (0.225,0.0990) (0.230,0.1036) (0.235,0.1091) (0.240,0.1147) (0.245,0.1198) (0.250,0.1241) (0.255,0.1294) (0.260,0.1350) (0.265,0.1394) (0.270,0.1446) (0.275,0.1506) (0.280,0.1555) (0.285,0.1606) (0.290,0.1654) (0.295,0.1704) (0.300,0.1761) (0.305,0.1807) (0.310,0.1859) (0.315,0.1910) (0.320,0.1968) (0.325,0.2008) (0.330,0.2063) (0.335,0.2114) (0.340,0.2164) (0.345,0.2213) (0.350,0.2263) (0.355,0.2313) (0.360,0.2361) (0.365,0.2425) (0.370,0.2463) (0.375,0.2511) (0.380,0.2562) (0.385,0.2611) (0.390,0.2668) (0.395,0.2711) (0.400,0.2760) (0.405,0.2813) (0.410,0.2854) (0.415,0.2907) (0.420,0.2952) (0.425,0.3005) (0.430,0.3053) (0.435,0.3098) (0.440,0.3153) (0.445,0.3193) (0.450,0.3241) (0.455,0.3290) (0.460,0.3344) (0.465,0.3388) (0.470,0.3432) (0.475,0.3476) (0.480,0.3532) (0.485,0.3576) (0.490,0.3622) (0.495,0.3668) (0.500,0.3717)};
+\addlegendentry{input noise $\sigma = 0.1$}
+\addplot[thick, dashed, red!75!black, domain=0.14:0.36, samples=2] {0.0936 + 1.0266*(x - 0.22)};
+\addlegendentry{tangent at $\bar I = 0.22$}
+\addplot[only marks, mark=*, mark size=2pt, red!75!black, forget plot] coordinates {(0.22,0.0936)};
+\addplot[dotted, thick, black, forget plot] coordinates {(0.1704,0) (0.1704,0.4)};
+\node[anchor=west, font=\footnotesize] at (axis cs:0.173,0.35) {rheobase};
+\end{axis}
+\end{tikzpicture}
+\caption{The $f$--$I$ curve of a single simulated GL-FLIF neuron ($\alpha = 0.5$, $L = 64$, $\tau_m = 10$ steps, $\Delta t = 1$, $V_{\mathrm{rest}} = V_{\mathrm{reset}} = 0$, $V_{\mathrm{th}} = 1$, $b = 0$, no refractory period; i.i.d.\ Gaussian input fluctuations)~\cite{linsupp}. Without noise the curve is a staircase that starts abruptly at the rheobase. With input noise it is smooth, and above the rheobase it is nearly straight: the tangent line at $\bar I = 0.22$, which is Eq.~\eqref{eq:spikelin} in input units, stays within a few percent of it from 0.16 up to the edge of the plot. Below the rheobase the rate tails off toward zero and the tangent fails.}
+\label{fig:fi}
+\end{figure}
 
 The rate $r_j$ is the time average of $s_{j,n}$ in the golden run, and $\bar V_j$ is the time average of $V^{f}_{j,n}$, obtained by replaying the recorded $I_{j,n}$ through Eq.~\eqref{eq:vfree}. There are two practical ways to get $\gamma_j$. One is to drive a single GL-FLIF neuron with input matching neuron $j$'s golden-run statistics, sweep the mean and take the slope of the measured rate. The other uses the golden run directly: average $s_{j,n}$ and $V^{f}_{j,n}$ over consecutive windows of several hundred to a thousand steps, and regress the window averages of $s_j$ on those of $V^{f}_j$. The slope estimates $\gamma_j$, includes truncation and quantization automatically, and costs nothing extra on the HiL rig. The windows are essential. Because the gain depends on frequency (see below), regressing $s_{j,n}$ on $V^{f}_{j,n}$ step by step measures a much larger, fast gain instead. In a simulated neuron ($\alpha = 0.5$, $L = 64$, $\tau_m = 10$ steps), the step-by-step slope was 0.84 against $\gamma_j = 0.175$ from the sweep, while 1000-step windows gave 0.1765, and a recorded run of $2 \times 10^{5}$ steps was enough to get within about 5\%~\cite{linsupp}. The window has to be longer than the time over which resets push back, which is longer at low $\alpha$: 100 steps sufficed at $\alpha = 1$.
 
@@ -231,16 +277,16 @@ The \emph{direct channel} is what the readout loses by no longer seeing neuron $
 %=====================================================================
 \section{The fault as a forcing term}
 
-The fault's whole effect on the surviving neurons is the response of the faulty network to the negative of neuron $j$'s former output. Because the nominal and faulty runs share their entire history up to the fault time $t_f$, that response starts from zero history, which removes the usual difficulty with initial conditions in fractional systems.
+The fault's whole effect on the surviving neurons is the response of the faulty network to the negative of neuron $j$'s former output. Because the fault-free and faulty runs share their entire history up to the fault time $t_f$, that response starts from zero history, which removes the usual difficulty with initial conditions in fractional systems.
 
 \subsection{Perturbation equation}
 
-Let $x$ be the nominal trajectory and $x'$ the faulty one, and let $\delta = x' - x$ on the surviving neurons. Write $A'$ for $A$ with row and column $j$ deleted, $q_j$ for column $j$ of $W$ restricted to the survivors, and $a_j = \gamma_j q_j$ for the corresponding column of $\Wt$. Neuron $j$ sends $q_j s_{j}$, and in the linear FOR that signal is split between the state term $a_j x_j$ and the constant $q_j (r_j - \gamma_j \bar V_j)$ inside $\beta$. Removing the neuron removes both. Subtracting the two linear FOR equations gives, for F-all:
+Let $x$ be the fault-free trajectory and $x'$ the faulty one, and let $\delta = x' - x$ on the surviving neurons. Write $A'$ for $A$ with row and column $j$ deleted, $q_j$ for column $j$ of $W$ restricted to the survivors, and $a_j = \gamma_j q_j$ for the corresponding column of $\Wt$. Neuron $j$ sends $q_j s_{j}$, and in the linear FOR that signal is split between the state term $a_j x_j$ and the constant $q_j (r_j - \gamma_j \bar V_j)$ inside $\beta$. Removing the neuron removes both. Subtracting the two linear FOR equations gives, for F-all:
 \begin{equation}
 D^{\alpha}\delta(t) = A'\,\delta(t) - q_j\, s_j(t), \qquad s_j(t) = r_j + \gamma_j\, \xtil_j(t), \qquad \delta(t) = 0 \ \text{ for } t < t_f,
 \label{eq:pert}
 \end{equation}
-where $\xtil_j = x_j - \bar V_j$ is the fluctuation of neuron $j$'s free potential about its mean. The forcing $-q_j s_j(t)$ is exactly what neuron $j$ used to send, with its sign flipped. Its mean is $-q_j r_j$, set by the mean firing rate, not $-a_j \bar V_j$; the two agree only if the linearized spike response passes through the origin, $r_j = \gamma_j \bar V_j$. For F-out the equation is the same and neuron $j$ keeps its readout term. For F-in, $s_j(t)$ is replaced by the difference between its nominal output and the output of the deafened neuron. The deafened neuron settles at the bias-driven rate $f_j(b)$, usually far from the original operating point, so that output comes from the $f$--$I$ curve rather than from the linearization.
+where $\xtil_j = x_j - \bar V_j$ is the fluctuation of neuron $j$'s free potential about its mean. The forcing $-q_j s_j(t)$ is exactly what neuron $j$ used to send, with its sign flipped. Its mean is $-q_j r_j$, set by the mean firing rate, not $-a_j \bar V_j$; the two agree only if the linearized spike response passes through the origin, $r_j = \gamma_j \bar V_j$. For F-out the equation is the same and neuron $j$ keeps its readout term. For F-in, $s_j(t)$ is replaced by the difference between its fault-free output and the output of the deafened neuron. The deafened neuron settles at the bias-driven rate $f_j(b)$, usually far from the original operating point, so that output comes from the $f$--$I$ curve rather than from the linearization.
 
 \subsection{Solution}
 
