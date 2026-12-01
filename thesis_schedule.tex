@@ -1,0 +1,132 @@
+\documentclass[10pt]{article}
+
+\usepackage[landscape,margin=1.8cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage[table]{xcolor}
+\usepackage{booktabs,array,longtable}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\definecolor{examrow}{RGB}{255,236,204}
+\newcommand{\exam}[1]{\textbf{\textcolor{orange!70!black}{#1}}}
+\newcommand{\ok}{\textcolor{green!45!black}{kept}}
+\newcommand{\chg}{\textcolor{orange!70!black}{changed}}
+\newcommand{\drop}{\textcolor{red!60!black}{dropped}}
+\newcommand{\opt}{\textcolor{gray}{optional}}
+
+\setlist{itemsep=1pt,topsep=3pt}
+
+\title{MS Thesis Schedule: December 2026 to May 2027}
+\author{Navid Shamszadeh}
+\date{1 December 2026}
+
+\begin{document}
+\maketitle
+
+\section*{Assumptions}
+\begin{itemize}
+  \item Thesis defense in mid-May 2027.
+  \item Course load: one graduate course in Winter 2027, two in Spring 2027, in addition to thesis credits.
+  \item All experiments finish by the end of Winter quarter (mid-March). Spring is for writing, revision and the defense.
+  \item The committee receives the thesis 2--3 weeks before the defense. \textbf{Check the PSU Graduate School's Spring 2027 thesis deadlines and the department's rules, and adjust the last four rows.}
+  \item The research plan is the one in the ECE 563 prospectus: three tasks (Mackey-Glass, N-MNIST, cart-pole), permanent F-all faults present before the run, frozen readouts, hypotheses H1--H4. Metric definitions are in \texttt{technical\_documents/metrics/experiment\_metrics.pdf}.
+\end{itemize}
+
+\section*{Schedule}
+Rows shaded orange are the Heilmeier ``exams'' (prospectus, question 8). Their dates here are the \emph{proposed} dates. The prospectus currently says 1 January 2027 for the midterm and 1 June 2027 for the final, and the final falls after a May defense.
+
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}p{6.6cm}>{\raggedright\arraybackslash}p{7.6cm}>{\raggedright\arraybackslash}p{5.6cm}@{}}
+\toprule
+Date & Simulation and theory & FPGA (in parallel) & Writing and admin \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Dec 14, 2026 &
+SPIRES additions (A1--A4) and determinism tests pass. Linear FOR checks done. Simulation throughput measured. &
+Resource budget: history memory $N \times L \times$ word width against the Nexys A7's BRAM, plus multiply-accumulate units for the GL sum. Fix the largest $N$ and $L$ that fit. &
+--- \\
+Jan 1, 2027 &
+Per-$\alpha$ operating-point calibration done. Task pipelines working, fault-free gate results for all $\alpha$. Open decisions in the metrics document fixed. Predicted $\alpha$ ranking committed (pre-registration). &
+Fixed-point software model of the GL-FLIF reservoir in FPGA number formats; it produces the RTL's golden test vectors. Single-neuron RTL bit-exact against it in a testbench, at $\alpha \in \{0.5, 1.0\}$. &
+--- \\
+Jan 17, 2027 &
+Main fault sweep running; Mackey-Glass first, since it is the cheapest. &
+Small reservoir RTL ($N \approx 32$--$64$), parameterized in $\alpha$ and $L$: recurrent weight memory, neuron-enable mask for F-all faults, spike and state logging. Bit-exact against the fixed-point model in simulation. &
+--- \\
+Jan 31, 2027 &
+Main sweep complete on all three tasks (H1, H4). Mean-shift accuracy check (H2a). Channel split computed from the F-all runs. The sweep identifies the most- and least-tolerant $\alpha$. &
+Synthesized on the board at the budgeted size, with the host or microcontroller link streaming input and reading spikes. Replay check: 0 state mismatches over $\ge 100$ fault-free replays. &
+Introduction, background and literature review drafted. \\
+\rowcolor{examrow}
+Feb 21, 2027 &
+Rescaling experiment (H3). H2 ranking analysis. Derivation audit of the theory document. \newline
+\exam{Heilmeier MIDTERM: simulation study complete, theory verified in software.} &
+Fixed-point model vs.\ floating point on Mackey-Glass: normalized loss within 5 points. \newline
+\textbf{FPGA go/no-go} (see below). &
+Committee and defense date confirmed. Methods chapter drafted (ECE 564, W4). \\
+Mar 7, 2027 &
+Robustness variations if time allows: topology, edge-removal faults, spectral radius 0.8 and 1.0. &
+Hardware fault campaign: $\ge 100$ random single-neuron faults per $\alpha$ at $\alpha = 1.0$ and the simulated most- and least-tolerant orders. Measured mean shift within 10\% of prediction. &
+--- \\
+\rowcolor{examrow}
+Mar 14, 2027 &
+Simulation frozen. &
+Hardware vs.\ simulation: Spearman $\rho \ge 0.8$ on the $\alpha$ ranking by normalized loss on Mackey-Glass, and the same H1 verdict sign. \newline
+\exam{Heilmeier FINAL: hardware agrees with simulation and theory.} &
+Results chapter drafted, hardware included. \\
+Mar 31, 2027 & --- & --- & Full draft to advisor. \\
+Apr 24, 2027 & --- & --- & Revised thesis to committee. \\
+Mid-May 2027 & --- & --- & \textbf{Defense.} \\
+Late May 2027 & --- & --- & Final submission (Graduate School deadline). \\
+\end{longtable}
+
+\section*{FPGA go/no-go (Feb 21)}
+\begin{itemize}
+  \item \textbf{Go:} the board runs a reservoir at the budgeted size, passes the replay check, and the fixed-point model is within 5 points. The March campaign goes ahead as scheduled.
+  \item \textbf{Reduce:} only a small reservoir works. Run the fault campaign at that size on Mackey-Glass with $\alpha = 1.0$ and one fractional order, and report it as a hardware feasibility result.
+  \item \textbf{Cut:} the replay check fails. Hardware becomes a design chapter (architecture, resource budget, fixed-point analysis) plus future work. The thesis stands on simulation and theory.
+\end{itemize}
+If December and January run over, the FPGA track slips first. The go/no-go absorbs that; the thesis does not depend on hardware.
+
+\newpage
+\section*{Heilmeier exam items mapped to the schedule}
+Status compares each item with the current research plan. Items marked \chg{} or \drop{} need a matching edit in \texttt{sections/heilmeier.tex}. Those are substantive changes, so they belong in the tracked edits against \texttt{heilmeier\_v1.tex}.
+
+\renewcommand{\arraystretch}{1.2}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{1.8cm}>{\raggedright\arraybackslash}p{12.4cm}@{}}
+\toprule
+Item & Scheduled & Status & Note \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\multicolumn{4}{@{}l}{\exam{Midterm (proposed Feb 21; currently Jan 1)}} \\
+\midrule
+1.\ Pipeline regression & Jan 1 & \chg & XO is replaced by N-MNIST, so only the Mackey-Glass summer curves can be reproduced. \\
+2.\ Clean-skill gate & Jan 1 & \chg & Extend from cart-pole to all three tasks. Gate thresholds for Mackey-Glass and N-MNIST are still open. \\
+3.\ Fault sweep & Jan 31 & \ok & 400 seeds may be unaffordable on N-MNIST; set the seed count from a 50-seed pilot and the CI target. \\
+4.\ Verdict rule & Jan 31 & \chg & ``On control'' becomes one verdict per task. \\
+5.\ Robustness of the verdict & Mar 7 & \chg & Scheduled after the midterm. Either move it before Feb 21 or demote it to ``if time allows'' in the prospectus. \\
+6a.\ Power-law recovery & --- & \opt & Faults are present before the run, so the task experiments have no recovery transient. Keep only as a linear-FOR theory check, if at all. \\
+6b.\ Recovery-time bound & --- & \opt & Same as 6a. \\
+6c.\ Mean shift & Jan 31 & \ok & Becomes H2a and underpins H2. \\
+6d.\ Memory-capacity loss & --- & \drop & Derived for a retrained readout; the readout is frozen. \\
+6e.\ Vulnerability score & --- & \opt & Not tied to a hypothesis. \\
+6f.\ Gain shrinkage & Dec 14 / Feb 21 & \ok & Linear check by Dec 14; spiking check with H3. \\
+7.\ Derivation audit & Feb 21 & \ok & --- \\
+8.\ Pre-registered prediction & Jan 1 & \chg & Rank $\alpha$ by the predicted mean shift $M(\alpha)$, not by the recovery bound and gain shrinkage. \\
+9.\ Channel decomposition & Jan 31 & \opt & Computable from the F-all runs alone (simulation plan, Sec.~5.8); no separate F-out runs needed. \\
+\midrule
+\multicolumn{4}{@{}l}{\exam{Final (proposed Mar 14; currently Jun 1)}} \\
+\midrule
+1.\ Fixed-point model & Jan 1 / Feb 21 & \ok & Built by Jan 1, checked against floating point by the go/no-go. \\
+2.\ HiL fidelity & Jan 31 & \ok & --- \\
+3.\ HiL fault campaign & Mar 7 & \ok & --- \\
+4.\ HiL against theory & Mar 7 & \chg & Keep the mean-shift check; drop the recovery-slope and $T_{\mathrm{cap}}$ checks (see 6a, 6b). \\
+5.\ HiL against SPIRES & Mar 14 & \chg & Use Mackey-Glass instead of XO. Streaming N-MNIST through the host link is a stretch goal. \\
+\end{longtable}
+
+\end{document}

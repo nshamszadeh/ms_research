@@ -171,22 +171,22 @@ Z_n = \Delta t^\alpha\left(-\frac{Z_{n-1}}{\tau_m} + \lambda d_n + \mu e_n \righ
 
 By Corollary~\ref{cor:affine}, removing the threshold-reset logic makes the free membrane potential respond linearly to changes in its input current; however, the input current itself is not linear in the state. In the nonlinear model $I_n = Ws_{n-1} + W^{in}u_n$, where $s_{n-1}\in\{0,1\}^{N}$ is the spike output. Around a stationary operating point, we replace each neuron's spike output by its linear response in the free potential:
 \begin{equation}
-s_{j,n} \approx r_j + \gamma_j \left( V^{f}_{j,n} - \bar V_j \right).
+s_{j,n} \approx r_j + \gamma_j \left( V^{f}_{j,n} - \bar V_j \right)
 \label{eq:spikelin}
 \end{equation}
 \begin{itemize}
-  \item \textbf{$r_j$, the mean rate}, in spikes per step. Since $s_{j,n} \in \{0,1\}$, it is the probability that neuron $j$ spikes in a given step. It is measured from the golden run as the time average of $s_{j,n}$ after the initial transient, or computed from the mean-field condition $r_j = f_j(\bar I_j)$, with $\bar I_j = \sum_k W_{jk} r_k + \sum_m W^{\mathrm{in}}_{jm} \bar u_m$, where $\bar u_m$ is the time average of $u_{m,n}$, and $f_j$ the neuron's $f$--$I$ curve (below).
+  \item \textbf{$r_j$, the mean rate}, in spikes per step. Since $s_{j,n} \in \{0,1\}$, it is the probability that neuron $j$ spikes in a given step. It is the time average of $s_{j,n}$ in the golden run after the initial transient, and it equals $f_j(\bar I_j)$, where $f_j$ is the neuron's firing rate ($f$ for frequency), in spikes per step, as a function of its mean input, and $\bar I_j = \sum_k W_{jk} r_k + \sum_m W^{\mathrm{in}}_{jm} \bar u_m$ is the time average of $I_{j,n}$, with $\bar u_m$ the time average of $u_{m,n}$.
   \item \textbf{$\bar V_j$, the mean free potential} at the operating point: $\bar V_j = G_{\mathrm{DC}} \left( V_{\mathrm{rest}}/\tau_m + \bar I_j + b \right)$, where $G_{\mathrm{DC}} = \left( 1/\tau_m + \varepsilon_L/\Delta t^{\alpha} \right)^{-1}$ is the DC gain of the membrane filter and $\varepsilon_L$ is the truncation leak of Eq.~\eqref{eq:epsL}. For an untruncated buffer, $G_{\mathrm{DC}} = \tau_m$ and $\bar V_j = V_{\mathrm{rest}} + \tau_m (\bar I_j + b)$. It is not the mean of the actual, reset-sawtooth potential.
   \item \textbf{$\gamma_j$, the gain per unit free potential}: $\gamma_j = f_j'(\bar I_j) / G_{\mathrm{DC}}$. Here $f_j'(\bar I_j)$ is the slope of neuron $j$'s $f$--$I$ curve at the operating point, defined below. Dividing by $G_{\mathrm{DC}}$ makes the linear model reproduce the $f$--$I$ curve at DC, since a change $\Delta I$ in mean input moves the free potential by $G_{\mathrm{DC}}\,\Delta I$.
 \end{itemize}
-\paragraph{The $f$--$I$ curve.} The $f$--$I$ curve $f_j$ gives neuron $j$'s firing rate ($f$ for frequency), in spikes per step, as a function of its mean input. Concretely, drive a single copy of neuron $j$ with input $I_n = \bar I + \xi_n$, where the fluctuations $\xi_n$ have zero mean and fixed statistics, and record its long-run spike frequency:
+\paragraph{The $f$--$I$ curve.} The $f$--$I$ curve $f_j$ gives neuron $j$'s firing rate ($f$ for frequency), in spikes per step, as a function of its mean input. It is defined from the golden run. Take the input $I_{j,n}$ that neuron $j$ received there, add a constant $\Delta$ to every step, and replay it through a single, isolated copy of the neuron, starting from the same history:
 \begin{equation}
-f_j(\bar I) = \lim_{T \to \infty} \frac{1}{T} \sum_{n=1}^{T} s_{j,n},
+f_j(\bar I_j + \Delta) = \frac{1}{T} \sum_{n=1}^{T} s^{\Delta}_{j,n},
 \label{eq:fI}
 \end{equation}
-assumed to exist for stationary input. The operating point satisfies $r_j = f_j(\bar I_j)$, and the slope $f_j'(\bar I_j)$ is the $f$--$I$ gain.
+where $s^{\Delta}_{j,n}$ are the copy's spikes and $T$ is the length of the recording after the initial transient. The neuron is deterministic, so at $\Delta = 0$ the copy reproduces neuron $j$'s spikes exactly, and $r_j = f_j(\bar I_j)$ holds by construction. Shifting the input changes its mean but keeps the fluctuations neuron $j$ actually receives, so no model of those fluctuations is needed. The replay is open-loop: the other neurons do not respond to the copy's changed spikes. That is intended, because the network's feedback enters the linear model separately, through the coupling $\Wt$. The slope $f_j'(\bar I_j)$ is the $f$--$I$ gain.
 
-Without input fluctuations ($\xi_n = 0$), the curve has two features that rule out a tangent line. First, it starts abruptly. With constant input the free potential settles at $G_{\mathrm{DC}}(V_{\mathrm{rest}}/\tau_m + \bar I + b)$, so the neuron starts firing once that level reaches threshold, at the \emph{rheobase}
+For constant input, without fluctuations, the curve has two features that rule out a tangent line. First, it starts abruptly. With constant input the free potential settles at $G_{\mathrm{DC}}(V_{\mathrm{rest}}/\tau_m + \bar I + b)$, so the neuron starts firing once that level reaches threshold, at the \emph{rheobase}
 \[
 I_{\mathrm{rh}} = \frac{V_{\mathrm{th}}}{G_{\mathrm{DC}}} - \frac{V_{\mathrm{rest}}}{\tau_m} - b,
 \]
@@ -196,7 +196,11 @@ T(I) = \tau_m \ln \frac{I\tau_m}{I\tau_m - V_{\mathrm{th}}}, \qquad f(I) = \frac
 \]
 As $I$ decreases to $V_{\mathrm{th}}/\tau_m$, $T'(I) \approx -\tau_m^2/(I\tau_m - V_{\mathrm{th}}) \to -\infty$ while $T^2$ grows only like a squared logarithm, so $f'(I) \to +\infty$. Second, in discrete time a noiseless neuron's period is a whole number of steps, so at constant input its rate can only take the values $1, 1/2, 1/3, \dots$, and the curve is a staircase. Figure~\ref{fig:fi} shows both effects for a GL-FLIF neuron.
 
-The linearization therefore uses the \emph{noise-averaged} curve: Eq.~\eqref{eq:fI} with the input fluctuations held at those neuron $j$ sees in the golden run. The reservoir is driven, and those fluctuations smooth away both the infinite slope and the staircase, leaving a curve that is nearly straight above the rheobase. Eq.~\eqref{eq:spikelin} is its tangent line at the operating point, converted to units of free potential by dividing the slope by $G_{\mathrm{DC}}$, which gives $\gamma_j$. The curve depends on $\alpha$ (Mastin et al.~\cite{mastin2026} show that lower $\alpha$ raises the effective rheobase), on $L$ and on the fixed-point format, so $\gamma_j$ does too.
+The reservoir is driven, and the fluctuations in the recorded input smooth away both the infinite slope and the staircase, leaving a curve that is nearly straight above the rheobase. Eq.~\eqref{eq:fI} is therefore the \emph{noise-averaged} curve, at exactly the noise level neuron $j$ experiences. Because the recording is finite, $f_j$ is piecewise constant in $\Delta$: the spike count changes only when a spike moves across a time step. Its slope is therefore a central difference,
+\[
+f_j'(\bar I_j) \approx \frac{f_j(\bar I_j + h) - f_j(\bar I_j - h)}{2h},
+\]
+with $h$ large enough to span many such changes; the estimate is adequate when halving or doubling $h$ barely changes it. Eq.~\eqref{eq:spikelin} is its tangent line at the operating point, converted to units of free potential by dividing the slope by $G_{\mathrm{DC}}$, which gives $\gamma_j$. The curve depends on $\alpha$ (Mastin et al.~\cite{mastin2026} show that lower $\alpha$ raises the effective rheobase), on $L$ and on the fixed-point format, so $\gamma_j$ does too.
 
 \begin{figure}[h]
 \centering
@@ -225,7 +229,7 @@ The linearization therefore uses the \emph{noise-averaged} curve: Eq.~\eqref{eq:
 \label{fig:fi}
 \end{figure}
 
-The rate $r_j$ is the time average of $s_{j,n}$ in the golden run, and $\bar V_j$ is the time average of $V^{f}_{j,n}$, obtained by replaying the recorded $I_{j,n}$ through Eq.~\eqref{eq:vfree}. There are two practical ways to get $\gamma_j$. One is to drive a single GL-FLIF neuron with input matching neuron $j$'s golden-run statistics, sweep the mean and take the slope of the measured rate. The other uses the golden run directly: average $s_{j,n}$ and $V^{f}_{j,n}$ over consecutive windows of several hundred to a thousand steps, and regress the window averages of $s_j$ on those of $V^{f}_j$. The slope estimates $\gamma_j$, includes truncation and quantization automatically, and costs nothing extra on the HiL rig. The windows are essential. Because the gain depends on frequency (see below), regressing $s_{j,n}$ on $V^{f}_{j,n}$ step by step measures a much larger, fast gain instead. In a simulated neuron ($\alpha = 0.5$, $L = 64$, $\tau_m = 10$ steps), the step-by-step slope was 0.84 against $\gamma_j = 0.175$ from the sweep, while 1000-step windows gave 0.1765, and a recorded run of $2 \times 10^{5}$ steps was enough to get within about 5\%~\cite{linsupp}. The window has to be longer than the time over which resets push back, which is longer at low $\alpha$: 100 steps sufficed at $\alpha = 1$.
+The rate $r_j$ is the time average of $s_{j,n}$ in the golden run, and $\bar V_j$ is the time average of $V^{f}_{j,n}$, obtained by replaying the recorded $I_{j,n}$ through Eq.~\eqref{eq:vfree}. There are two practical ways to get $\gamma_j$. One is the replay of Eq.~\eqref{eq:fI}: two single-neuron replays per neuron, at $\Delta = \pm h$, give the central difference above. They run offline on the recorded input and cost about as much as simulating $N$ isolated neurons. On the HiL rig they must use a fixed-point model of the neuron, so that quantization is included. The other uses the golden run directly: average $s_{j,n}$ and $V^{f}_{j,n}$ over consecutive windows of several hundred to a thousand steps, and regress the window averages of $s_j$ on those of $V^{f}_j$. The slope estimates $\gamma_j$, includes truncation and quantization automatically, and costs nothing extra on the HiL rig. The windows are essential. Because the gain depends on frequency (see below), regressing $s_{j,n}$ on $V^{f}_{j,n}$ step by step measures a much larger, fast gain instead. In a simulated neuron ($\alpha = 0.5$, $L = 64$, $\tau_m = 10$ steps), the step-by-step slope was 0.84 against $\gamma_j = 0.175$ from the central difference, while 1000-step windows gave 0.1765, and a recorded run of $2 \times 10^{5}$ steps was enough to get within about 5\%~\cite{linsupp}. The window has to be longer than the time over which resets push back, which is longer at low $\alpha$: 100 steps sufficed at $\alpha = 1$.
 
 The linear FOR follows from Eq.~\eqref{eq:vfree} by substituting the linear spike response into $I_{i,n}$. Neuron $i$ receives the previous step's spikes, so Eq.~\eqref{eq:spikelin} is applied at $n-1$, and the recurrent input splits into a part that depends on the state and a constant:
 \begin{equation*}
@@ -657,7 +661,7 @@ The most useful open question for the thesis is the one from the redundancy disc
 
 The simulations use SPIRES (\href{https://github.com/txmastin/spires}{txmastin/spires}, \texttt{src/neurons/flif\_gl.c} and \texttt{src/reservoir.c}). The formulas above stay as written; these notes record where the implementation differs from the model they assume.
 \begin{itemize}
-  \item \textbf{Hard threshold, no noise.} Spiking is deterministic (\texttt{V >= V\_th}). The smooth, noise-averaged $f$--$I$ curve can come only from input fluctuations, and with steady input the rate locks to rational values. The $f$--$I$ curve and its slope are therefore measured with the input fluctuations each neuron sees in the golden run (Section~\ref{sec:linearization}), rather than by adding noise to the simulator.
+  \item \textbf{Hard threshold, no noise.} Spiking is deterministic (\texttt{V >= V\_th}). The smooth, noise-averaged $f$--$I$ curve can come only from input fluctuations, and with steady input the rate locks to rational values. The $f$--$I$ curve and its slope are therefore measured by replaying each neuron's recorded golden-run input (Section~\ref{sec:linearization}), rather than by adding noise to the simulator.
   \item \textbf{Reset matches the model.} Reset overwrites only the current history sample and leaves older samples in place. The actual potential and the free potential therefore obey the same GL recursion with the same input, and their difference is driven only by what the resets remove. Exactly,
 \begin{equation*}
 V_{j,n} = V^{f}_{j,n} - \sum_{m \le n} \eta_{n-m}\, \kappa_{j,m}, \qquad \eta(z) = \frac{1}{C_L(z) + \Delta t^{\alpha} z^{-1}/\tau_m},
@@ -754,6 +758,12 @@ J.~T.~Lizier, M.~Prokopenko and A.~Y.~Zomaya,
 ``Local measures of information storage in complex distributed computation,''
 \emph{Information Sciences}, vol.~208, pp.~39--54, 2012.
 \href{https://doi.org/10.1016/j.ins.2012.04.016}{doi:10.1016/j.ins.2012.04.016}.
+
+\bibitem{brunel2000}
+N.~Brunel,
+``Dynamics of sparsely connected networks of excitatory and inhibitory spiking neurons,''
+\emph{Journal of Computational Neuroscience}, vol.~8, no.~3, pp.~183--208, 2000.
+\href{https://doi.org/10.1023/A:1008925309027}{doi:10.1023/A:1008925309027}.
 
 \bibitem{linsupp}
 ``Linearizing the GL-FLIF reservoir: a detailed walkthrough,''

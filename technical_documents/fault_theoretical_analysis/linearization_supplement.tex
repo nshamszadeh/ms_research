@@ -24,7 +24,7 @@
 \title{Linearizing the GL-FLIF Reservoir: A Detailed Walkthrough\\[4pt]
 \large Supplement to ``Neuron-Dropout Faults in Fractional-Order Reservoirs''}
 \author{}
-\date{21 October 2026}
+\date{4 November 2026}
 
 \begin{document}
 \maketitle
@@ -65,21 +65,21 @@ Write $\nabla$ for the backward difference, $\nabla x_n = x_n - x_{n-1}$. The fa
 x'(t_n) \approx \frac{\nabla x_n}{\Delta t} = \frac{x_n - x_{n-1}}{\Delta t}, \qquad
 x''(t_n) \approx \frac{\nabla^2 x_n}{\Delta t^2} = \frac{x_n - 2x_{n-1} + x_{n-2}}{\Delta t^2}.
 \end{equation*}
-The weights $1, -1$ and $1, -2, 1$ are binomial coefficients with alternating signs. To see why, let $B$ be the operator that shifts a sequence back one step, $B x_n = x_{n-1}$. Then $\nabla = 1 - B$, and for any whole number $m$ the binomial theorem gives
+The weights $1, -1$ and $1, -2, 1$ are binomial coefficients with alternating signs. To see why, write $z^{-1}$ for the operator that shifts a sequence back one step, $z^{-1} x_n = x_{n-1}$. (The main document uses the same symbol for a one-step delay in its $z$-domain formulas.) Then $\nabla = 1 - z^{-1}$, and for any whole number $m$ the binomial theorem gives
 \begin{equation*}
-\nabla^m x_n = (1 - B)^m x_n = \sum_{k=0}^{m} (-1)^k \binom{m}{k} x_{n-k}.
+\nabla^m x_n = (1 - z^{-1})^m x_n = \sum_{k=0}^{m} (-1)^k \binom{m}{k} x_{n-k}.
 \end{equation*}
 
-Newton's generalized binomial theorem extends $(1 - B)^m$ to a non-integer power $\alpha$. The binomial coefficient is defined for any real $\alpha$ by keeping only the falling product on top,
+Newton's generalized binomial theorem extends $(1 - z^{-1})^m$ to a non-integer power $\alpha$. The binomial coefficient is defined for any real $\alpha$ by keeping only the falling product on top,
 \begin{equation*}
 \binom{\alpha}{k} = \frac{\alpha(\alpha-1)\cdots(\alpha-k+1)}{k!}, \qquad k = 0, 1, 2, \dots,
 \end{equation*}
 which is a polynomial in $\alpha$ and needs no factorial of a non-integer. The \emph{fractional difference} of order $\alpha$ is then
 \begin{equation}
-\nabla^{\alpha} x_n = (1 - B)^{\alpha} x_n = \sum_{k=0}^{\infty} c_k\, x_{n-k}, \qquad c_k = (-1)^k \binom{\alpha}{k},
+\nabla^{\alpha} x_n = (1 - z^{-1})^{\alpha} x_n = \sum_{k=0}^{\infty} c_k\, x_{n-k}, \qquad c_k = (-1)^k \binom{\alpha}{k},
 \label{eq:fracdiff}
 \end{equation}
-and the \emph{Gr\"unwald--Letnikov (GL) derivative} is its limit, $D^{\alpha} x(t_n) = \lim_{\Delta t \to 0} \Delta t^{-\alpha}\, \nabla^{\alpha} x_n$. For $\alpha = 1$ and $\alpha = 2$ the sum stops after two or three terms and reproduces the ordinary differences. Powers of $(1-B)$ multiply in the usual way, so applying the half difference $\nabla^{1/2}$ twice gives the ordinary first difference $\nabla$.
+and the \emph{Gr\"unwald--Letnikov (GL) derivative} is its limit, $D^{\alpha} x(t_n) = \lim_{\Delta t \to 0} \Delta t^{-\alpha}\, \nabla^{\alpha} x_n$. For $\alpha = 1$ and $\alpha = 2$ the sum stops after two or three terms and reproduces the ordinary differences. Powers of $(1-z^{-1})$ multiply in the usual way, so applying the half difference $\nabla^{1/2}$ twice gives the ordinary first difference $\nabla$.
 
 The coefficients are easiest to compute from the ratio of consecutive terms, which follows directly from the product form:
 \begin{equation}
@@ -107,7 +107,7 @@ $\alpha = 0.5$ & 1 & $-0.5$ & $-0.125$ & $-0.0625$ & $-0.0391$ & $-0.0273$ & $-0
 For $0 < \alpha < 1$ the coefficients have two properties that the rest of this document uses (Lemma~1 of the main document):
 \begin{itemize}
   \item every $c_k$ with $k \ge 1$ is negative, and
-  \item they sum to zero, $\sum_{k \ge 0} c_k = 0$, which is $(1 - B)^{\alpha}$ applied to a constant sequence.
+  \item they sum to zero, $\sum_{k \ge 0} c_k = 0$, which is $(1 - z^{-1})^{\alpha}$ applied to a constant sequence.
 \end{itemize}
 Since $c_0 = 1$, the second property says $\sum_{k \ge 1} |c_k| = 1$.
 
@@ -149,8 +149,8 @@ In reservoir computing, $W$ and $W^{\mathrm{in}}$ are never trained. Only a line
 The analysis in the main document needs a \emph{linear} system, because only then can eigenvalues, superposition and transfer functions be used. The network above has three obstacles.
 
 \begin{enumerate}
-  \item \textbf{The output is a step function of the state.} At each step $s = H(V - \Vth)$, where $H$ is the Heaviside step function. Its derivative is zero everywhere except at the threshold, where it does not exist. A Taylor expansion of $H$ carries no information.
-  \item \textbf{The reset makes the potential jump.} Figure~\ref{fig:trace} shows the actual potential $V$ dropping to $\Vreset$ at every spike. A fractional neuron is pulled most of the way back on the very next step, because the weighted average over its past still contains the high pre-spike values. Either way, $V$ is not a smooth function of the input.
+  \item \textbf{The output is a step function of the state.} At each step $s = u(V - \Vth)$, where $u$ is the unit step function: $u(x) = 1$ for $x \ge 0$ and $u(x) = 0$ for $x < 0$. Its derivative is zero everywhere except at the threshold, where it does not exist. A Taylor expansion of $u$ carries no information.
+  \item \textbf{The reset makes the potential jump.} Figure~\ref{fig:trace} shows the actual potential $V$ dropping to $\Vreset$ at every spike. An integer-order neuron then climbs back up from $\Vreset$. A fractional neuron is pulled most of the way back on the very next step, because the weighted average over its past still contains the high pre-spike values. Either way, $V$ is not a smooth function of the input.
   \item \textbf{Neurons talk with binary pulses.} Neuron $i$ receives $s_{j,n-1} \in \{0,1\}$, not a smoothly varying signal.
 \end{enumerate}
 
@@ -190,12 +190,18 @@ The \emph{free potential} $V^f$ is what the potential would be if the threshold 
 V^f_n = \Delta t^{\alpha}\left( -\frac{V^f_{n-1} - \Vrest}{\tau_m} + I_n + b \right) - \sum_{k=1}^{L} c_k\, V^f_{n-k}.
 \label{eq:vfree}
 \end{equation}
-This is a linear difference equation with constant coefficients, so $V^f$ is a \emph{linear filter} of the input. If the input is a sum $I = I^{(1)} + I^{(2)}$, the free potential is the sum of the free potentials each part would produce. (The constant terms $\Vrest/\tau_m + b$ can be treated as part of the input.) The jumps of obstacle~2 are gone.
+This is a difference equation with constant coefficients and no threshold. It is not quite linear in the input $I$, because of the constant term $\Vrest/\tau_m + b$. Collect everything that does not multiply the free potential into a \emph{drive}, $d_n = I_n + \Vrest/\tau_m + b$, so that
+\begin{equation*}
+V^f_n = \Delta t^{\alpha}\left( -\frac{V^f_{n-1}}{\tau_m} + d_n \right) - \sum_{k=1}^{L} c_k\, V^f_{n-k}.
+\end{equation*}
+Start from zero history, $V^f_n = 0$ for $n < 0$. Then $V^f$ is a linear function of the drive: scaling the drive scales $V^f$, and the response to a sum of two drives is the sum of their responses. This is Lemma~2 of the main document, proved by induction on $n$.
+
+As a function of the input current, $V^f$ is \emph{affine}, like $y = ax + c$ rather than $y = ax$. Write the drive as the constant $\kappa = \Vrest/\tau_m + b$ plus $I_n$. The free potential is then the response to $\kappa$ alone, a fixed offset that is the same whatever the input, plus a linear response to $I$. So adding two inputs does not add their free potentials, since that would count the offset twice. What does hold is superposition for \emph{changes}: if the input changes from $I$ to $I + \Delta I$, the free potential changes by exactly the response to $\Delta I$ alone, whatever $I$ is (Corollary~1 of the main document). That is all the linearization needs, because it works with deviations from an operating point. The jumps of obstacle~2 are gone.
 
 Two remarks keep this in perspective.
 \begin{itemize}
   \item $V^f$ is computed alongside the real network. It is driven by the real spikes of the other neurons through Eq.~\eqref{eq:input}, and it does not change the network. It is a bookkeeping variable, and you can compute it from a recorded run.
-  \item $V$ and $V^f$ differ only by the effect of past resets. Each reset removes some potential, and that removal is then carried forward by the same linear filter. Section~9 of the main document writes this as an exact identity. In Figure~\ref{fig:trace}, $V$ sits about 0.4 to 0.6 below $V^f$ between spikes: that gap is the accumulated reset deficit.
+  \item $V$ and $V^f$ differ only by the effect of past resets. Each reset removes some potential, and that removal is then carried forward by the same filter. Section~9 of the main document writes this as an exact identity. In Figure~\ref{fig:trace}, $V$ sits about 0.4 to 0.6 below $V^f$ between spikes: that gap is the accumulated reset deficit.
 \end{itemize}
 
 %=====================================================================
@@ -209,6 +215,11 @@ A tangent line needs a point of tangency. Here that point is the neuron's \emph{
   \item The \emph{mean rate} $r_j$, the time average of $s_{j,n}$, in spikes per step. Since $s_{j,n}$ is 0 or 1, $r_j$ is also the probability of a spike in a given step.
   \item The \emph{mean free potential} $\bar V_j$, the time average of $V^f_{j,n}$.
 \end{itemize}
+The three are tied together. Taking the time average of Eq.~\eqref{eq:input} shows that the mean input is set by the other neurons' mean rates and the mean external input,
+\begin{equation*}
+\bar I_j = \sum_k W_{jk}\, r_k + \sum_m W^{\mathrm{in}}_{jm}\, \bar u_m,
+\end{equation*}
+where $\bar u_m$ is the time average of $u_{m,n}$. The mean free potential follows from the mean input, as shown next. The mean rate is the neuron's $f$--$I$ curve evaluated at its mean input, $r_j = f_j(\bar I_j)$ (Section~\ref{sec:smooth}). All three are averages over a run whose statistics have settled, taken after the initial transient. The main document calls this a \emph{stationary} operating point.
 
 \paragraph{The mean free potential from the mean input.} For a constant input $\bar I$, Eq.~\eqref{eq:vfree} settles to a constant $\bar V$ (assuming the filter is stable). Substituting $V^f_n = \bar V$ for every $n$:
 \begin{equation*}
@@ -219,7 +230,7 @@ By Eq.~\eqref{eq:epsL}, $\sum_{k=1}^{L} c_k = \varepsilon_L - 1$, so the $\bar V
 \bar V = \GDC \left( \frac{\Vrest}{\tau_m} + \bar I + b \right), \qquad \GDC = \left( \frac{1}{\tau_m} + \frac{\varepsilon_L}{\Delta t^{\alpha}} \right)^{-1}.
 \label{eq:gdc}
 \end{equation}
-$\GDC$ is the \emph{DC gain} of the filter: a constant change $\Delta I$ in the input moves the free potential by $\GDC\,\Delta I$. With the full history, $\varepsilon_L = 0$ and $\GDC = \tau_m$, the same as the integer-order neuron: a fractional derivative of a constant is zero, so the order $\alpha$ does not change where the neuron settles. With truncation, $\varepsilon_L$ adds leak. For the simulated neuron, $\GDC = (0.1 + 0.070)^{-1} = 5.87$ instead of 10. Because Eq.~\eqref{eq:vfree} is linear, the time average of $V^f$ obeys Eq.~\eqref{eq:gdc} even when the input fluctuates. In the simulation with $\mu = 0.22$, the measured mean of $V^f$ is 1.2912 and $\GDC \mu = 1.2912$.
+$\GDC$ is the \emph{DC gain} of the filter: a constant change $\Delta I$ in the input moves the free potential by $\GDC\,\Delta I$. With the full history, $\varepsilon_L = 0$ and $\GDC = \tau_m$, the same as the integer-order neuron: a fractional derivative of a constant is zero, so the order $\alpha$ does not change where the neuron settles. With truncation, $\varepsilon_L$ adds leak. For the simulated neuron, $\GDC = (0.1 + 0.070)^{-1} = 5.87$ instead of 10. The free potential is an affine function of the input (Section~\ref{sec:free}), so after the initial transient its time average depends only on the input's time average. Eq.~\eqref{eq:gdc} therefore holds for the time averages even when the input fluctuates. In the simulation with $\mu = 0.22$, the measured mean of $V^f$ is 1.2912 and $\GDC \mu = 1.2912$.
 
 %=====================================================================
 \section{Step 3: a smooth spike response}
@@ -229,7 +240,7 @@ $\GDC$ is the \emph{DC gain} of the filter: a constant change $\Delta I$ in the 
 
 Obstacle~1 disappears once we stop asking whether a spike happens and ask how \emph{often} it happens. A one-line calculation shows why averaging helps. Suppose that at some step the potential is $v + \xi$, where $v$ is fixed and $\xi$ is random noise with density $p$ and cumulative distribution $F$. The expected output is
 \begin{equation*}
-\E[s] = \E\big[ H(v + \xi - \Vth) \big] = \Pr(\xi \ge \Vth - v) = 1 - F(\Vth - v),
+\E[s] = \E\big[ u(v + \xi - \Vth) \big] = \Pr(\xi \ge \Vth - v) = 1 - F(\Vth - v),
 \qquad \frac{d\,\E[s]}{dv} = p(\Vth - v).
 \end{equation*}
 The step function has become a smooth, increasing curve whose slope is the noise density. For Gaussian noise of standard deviation $\sigma$ it is the normal CDF, with maximum slope $1/(\sigma\sqrt{2\pi})$ at threshold. As $\sigma \to 0$ the curve steepens back into the step. The same idea applies over time: a neuron in a driven network sees a fluctuating input, and its \emph{average} output is a smooth function of its \emph{average} input.
@@ -242,7 +253,16 @@ Without noise the curve has an infinite slope at the rheobase. For the integer-o
 \begin{equation*}
 T(I) = \tau_m \ln \frac{I\tau_m}{I\tau_m - \Vth}, \qquad f(I) = \frac{1}{T(I)}, \qquad f'(I) = -\frac{T'(I)}{T(I)^2}.
 \end{equation*}
-As $I$ decreases to $\Vth/\tau_m$, $T'(I) \approx -\tau_m^2/(I\tau_m - \Vth) \to -\infty$ while $T^2$ grows only like a squared logarithm, so $f'(I) \to +\infty$. In discrete time, a noiseless neuron's period is a whole number of steps, so its rate can only take values $1/1, 1/2, 1/3, \dots$ at constant input, and its curve is a staircase. Figure~\ref{fig:fi} shows both effects, and also shows that input noise smooths them away. The main document uses this \emph{noise-averaged} curve, with the noise level a neuron actually experiences in the running network.
+As $I$ decreases to $\Vth/\tau_m$, $T'(I) \approx -\tau_m^2/(I\tau_m - \Vth) \to -\infty$ while $T^2$ grows only like a squared logarithm, so $f'(I) \to +\infty$. In discrete time, a noiseless neuron's period is a whole number of steps, so its rate can only take values $1/1, 1/2, 1/3, \dots$ at constant input, and its curve is a staircase. Figure~\ref{fig:fi} shows both effects, and also shows that input noise smooths them away.
+
+In a running network the noise is whatever fluctuations neuron $j$'s input actually has, and the main document defines $f_j$ so that it uses exactly those. Take the input $I_{j,n}$ that neuron $j$ received in a recorded fault-free run (the main document's \emph{golden run}), add a constant $\Delta$ to every step, and replay it through a single, isolated copy of the neuron, starting from the same history. The copy's average rate is
+\begin{equation}
+f_j(\bar I_j + \Delta) = \frac{1}{T} \sum_{n=1}^{T} s^{\Delta}_{j,n},
+\label{eq:fI}
+\end{equation}
+where $s^{\Delta}_{j,n}$ are the copy's spikes and $T$ is the length of the recording after the initial transient. The neuron is deterministic, so at $\Delta = 0$ the copy reproduces neuron $j$'s spikes exactly, and $r_j = f_j(\bar I_j)$ holds by construction. Shifting the input changes its mean but keeps its fluctuations, including how they are correlated in time, so no model of the noise is needed. The replay is open-loop: the other neurons do not respond to the copy's changed spikes. That is intended, because the network's feedback enters the linear model separately, through the coupling matrix of Section~\ref{sec:assemble}. Eq.~\eqref{eq:fI} is therefore the \emph{noise-averaged} curve, at exactly the noise level neuron $j$ experiences.
+
+For the simulated neuron the recorded input is $\mu + \sigma\xi_n$, so replaying it shifted by $\Delta$ is the same as driving the neuron at mean $\mu + \Delta$ with the same noise. The noisy curve in Figure~\ref{fig:fi} was computed that way, but with fresh noise at each $\mu$. For independent noise this gives the same curve up to sampling error.
 
 \begin{figure}[h]
 \centering
@@ -297,11 +317,13 @@ This is the linearization of the main document. Three things about it are easy t
 
 \paragraph{The mean rate and mean free potential} are plain time averages over a recorded fault-free run, after discarding the initial transient. $\bar V_j$ needs $V^f_j$, which is obtained by replaying the recorded input $I_{j,n}$ through Eq.~\eqref{eq:vfree}.
 
-\paragraph{The gain by sweeping the mean.} This is a numerical derivative. Drive a single copy of the neuron with input $\mu + (\text{noise})$, with the noise matched to what neuron $j$ sees, and measure the rate at $\mu = \bar I_j \pm h$. The central difference
+\paragraph{The gain by replay.} This is a numerical derivative of the replay curve, Eq.~\eqref{eq:fI}. Replay neuron $j$'s recorded input twice, shifted by $+h$ and by $-h$, and take the central difference
 \begin{equation*}
-f'(\bar I_j) \approx \frac{f(\bar I_j + h) - f(\bar I_j - h)}{2h}
+f_j'(\bar I_j) \approx \frac{f_j(\bar I_j + h) - f_j(\bar I_j - h)}{2h},
 \end{equation*}
-then gives $\gamma_j$ through Eq.~\eqref{eq:gamma}. The usual finite-difference trade-off applies. If $h$ is too small, the statistical noise in the measured rates swamps the difference. If $h$ is too large, the curvature of $f$ biases it. For the simulated neuron at $\bar I = 0.22$, $h = 0.02$ gives $f' = 1.027$ and $\gamma = 1.027/5.87 = 0.175$.
+which gives $\gamma_j$ through Eq.~\eqref{eq:gamma}. The replays run offline on the recorded input and cost about as much as simulating the $N$ neurons in isolation. The usual finite-difference trade-off applies, in a slightly unusual form. Both replays see the same fluctuations, so random noise largely cancels in the difference. What remains is that the recording is finite: the spike count changes only when a spike moves across a time step, so $f_j$ is piecewise constant in $\Delta$, and $h$ must be large enough to span many such changes. If $h$ is too large, the curvature of $f_j$ biases the slope. The estimate is adequate when halving or doubling $h$ barely changes it.
+
+For the simulated neuron at $\bar I = 0.22$, $h = 0.02$ gives $f' = 1.027$ and $\gamma = 1.027/5.87 = 0.175$. Those numbers come from two runs of $4 \times 10^6$ steps each, with independent noise. Replaying a single recording of the same length instead gives $f' = 1.029$, and halving or doubling $h$ changes it by less than 0.5\%.
 
 \paragraph{The gain depends on how fast the input changes.} To check that 0.175 is right, drive the neuron with $\mu(t) = 0.22 + 0.02\sin(2\pi t/P)$ plus the same noise, and measure how much the rate oscillates per unit of oscillation in $V^f$. Figure~\ref{fig:gain} shows the result against frequency $1/P$. For slow oscillations, with periods of a thousand steps or more, the gain is close to 0.176, matching Eq.~\eqref{eq:gamma}. For faster oscillations it is larger: twice as large at a period of 100 steps, and seven times as large at 10 steps.
 
@@ -326,21 +348,21 @@ The reason is the reset. When $V^f$ rises slowly, the neuron fires more, and eve
 \addplot[dashed, blue!75!black, forget plot] coordinates {(4e-5,0.1749) (0.25,0.1749)};
 \addplot[dashed, gray!70!black, forget plot] coordinates {(4e-5,0.0976) (0.25,0.0976)};
 \addplot[dotted, thick, blue!75!black, forget plot] coordinates {(0.0936,0.07) (0.0936,2)};
-\node[anchor=south west, font=\footnotesize] at (axis cs:5e-5,0.178) {$\gamma = f'/G_{\mathrm{DC}}$ from the sweep};
+\node[anchor=south west, font=\footnotesize] at (axis cs:5e-5,0.178) {$\gamma = f'/G_{\mathrm{DC}}$ from the central difference};
 \node[anchor=east, font=\footnotesize] at (axis cs:0.088,0.082) {firing rate};
 \end{loglogaxis}
 \end{tikzpicture}
-\caption{How strongly the firing rate follows an oscillation in the free potential, against the oscillation's frequency. Dashed lines: the slow gain $\gamma$ of Eq.~\eqref{eq:gamma}, measured by sweeping the mean input. The measured gain matches it for slow oscillations and grows for fast ones, well below the firing rate (dotted, for $\alpha = 0.5$).}
+\caption{How strongly the firing rate follows an oscillation in the free potential, against the oscillation's frequency. Dashed lines: the slow gain $\gamma$ of Eq.~\eqref{eq:gamma}, from the central difference of the $f$--$I$ curve. The measured gain matches it for slow oscillations and grows for fast ones, well below the firing rate (dotted, for $\alpha = 0.5$).}
 \label{fig:gain}
 \end{figure}
 
-\paragraph{The gain by regression, and why it differs.} The main document also suggests a second method: regress the recorded spikes on the free potential and take the slope,
+\paragraph{The gain by step-by-step regression, and why it fails.} A tempting shortcut is to regress the recorded spikes on the free potential, step by step, and take the slope,
 \begin{equation*}
 \hat\gamma_j = \frac{\Cov(s_j, V^f_j)}{\Var(V^f_j)},
 \end{equation*}
-which is the slope of the best-fitting straight line through the points $(V^f_{j,n}, s_{j,n})$. It is cheap, because it needs only a recorded run. But it weights each frequency by how much of it is present in $V^f$, and a neuron driven by fluctuating input has plenty of fast fluctuation. In the simulation the regression gives $\hat\gamma = 0.84$ for $\alpha = 0.5$, against the slow gain 0.175, and 0.19 against 0.098 for $\alpha = 1$. So the step-by-step regression measures a different, faster gain, not $\gamma_j$ of Eq.~\eqref{eq:gamma}.
+which is the slope of the best-fitting straight line through the points $(V^f_{j,n}, s_{j,n})$. It is cheap, because it needs only a recorded run. But it weights each frequency by how much of it is present in $V^f$, and a neuron driven by fluctuating input has plenty of fast fluctuation. In the simulation the regression gives $\hat\gamma = 0.84$ for $\alpha = 0.5$, against the slow gain 0.175, and 0.19 against 0.098 for $\alpha = 1$. So the step-by-step regression measures a different, faster gain, not $\gamma_j$ of Eq.~\eqref{eq:gamma}. The main document warns against it for this reason.
 
-\paragraph{The gain by windowed regression.} The fix is to remove the fast fluctuations before regressing. Split the recorded run into consecutive windows of $W$ steps, average $s_j$ and $V^f_j$ over each window, and regress the window averages on each other. Averaging over a window is a low-pass filter, so only fluctuations slower than about $W$ steps survive, and Figure~\ref{fig:gain} says those are exactly the ones whose gain is $\gamma_j$. In the simulation, with $\alpha = 0.5$, the slope falls from 0.84 at $W = 1$ to 0.19 at $W = 100$ and 0.1765 at $W = 1000$, against $\gamma = 0.175$ from the sweep. For $\alpha = 1$, $W = 100$ already gives 0.099 against 0.098. A recorded run of $2 \times 10^{5}$ steps, which is 200 windows of 1000 steps, gave estimates within about 5\% of $\gamma$. This is the golden-run method the main document recommends. It needs no extra experiment, and on hardware it automatically includes truncation and quantization.
+\paragraph{The gain by windowed regression.} The fix is to remove the fast fluctuations before regressing. Split the recorded run into consecutive windows of $W$ steps, average $s_j$ and $V^f_j$ over each window, and regress the window averages on each other. Averaging over a window is a low-pass filter, so only fluctuations slower than about $W$ steps survive, and Figure~\ref{fig:gain} says those are exactly the ones whose gain is $\gamma_j$. In the simulation, with $\alpha = 0.5$, the slope falls from 0.84 at $W = 1$ to 0.19 at $W = 100$ and 0.1765 at $W = 1000$, against $\gamma = 0.175$ from the central difference. For $\alpha = 1$, $W = 100$ already gives 0.099 against 0.098. A recorded run of $2 \times 10^{5}$ steps, which is 200 windows of 1000 steps, gave estimates within about 5\% of $\gamma$. This is the main document's second way to get $\gamma_j$, next to the replay. Both use only the recorded golden run, but the regression needs no replay at all, and on hardware it automatically includes truncation and quantization.
 
 %=====================================================================
 \section{Step 4: assembling the linear network}
@@ -414,15 +436,18 @@ Symbol & Meaning \\
 $V_{i,n}$ & actual membrane potential of neuron $i$ at step $n$ (resets at each spike) \\
 $V^f_{i,n}$, $x_n$ & free potential (no threshold or reset); $x_n$ is the vector of all of them \\
 $s_{i,n}$ & spike output, 0 or 1 \\
+$u(\cdot)$ & unit step function, $u(x) = 1$ for $x \ge 0$ and 0 otherwise; always written with an argument \\
 $I_{i,n}$, $u_{m,n}$ & input current of neuron $i$; external input signal $m$ \\
+$d_n$, $\bar u_m$ & drive $I_n + \Vrest/\tau_m + b$; time average of $u_{m,n}$ \\
 $\tau_m$, $\Vrest$, $b$ & leak time constant, resting potential, bias \\
+$\nabla$, $z^{-1}$ & backward difference; one-step shift, $z^{-1} x_n = x_{n-1}$ \\
 $\Vth$, $\Vreset$ & threshold and reset potentials \\
 $\alpha$, $c_k$, $L$ & fractional order, GL coefficients $(-1)^k\binom{\alpha}{k}$, memory length \\
 $\varepsilon_L$ & weight lost by keeping only $L$ past values; acts as extra leak \\
 $\GDC$ & DC gain of the membrane filter, $(1/\tau_m + \varepsilon_L/\Delta t^{\alpha})^{-1}$ \\
 $W$, $W^{\mathrm{in}}$ & recurrent and input weights; $W_{ij}$ is from neuron $j$ to neuron $i$ \\
 $\bar I_j$, $r_j$, $\bar V_j$ & operating point: mean input, mean rate, mean free potential \\
-$f_j$, $f_j'$ & noise-averaged $f$--$I$ curve and its slope \\
+$f_j$, $f_j'$ & $f$--$I$ curve, by replay of the recorded input (noise-averaged), and its slope \\
 $\gamma_j$ & slow gain from free potential to rate, $f_j'(\bar I_j)/\GDC$ \\
 $\Wt$, $A$, $B$, $\beta$ & matrices and constant of the linear FOR, Eq.~\eqref{eq:linfor} \\
 \bottomrule

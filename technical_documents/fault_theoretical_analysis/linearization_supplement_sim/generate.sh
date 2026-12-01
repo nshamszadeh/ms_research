@@ -19,6 +19,8 @@ ALPHA=1 ./neuron sine 0.12 0.1 > gain_a1.dat        # Figure 3, alpha = 1
 {
   ./neuron stats 0.22 0.1
   ALPHA=1 ./neuron stats 0.12 0.1
+  echo "-- f' by replaying one recorded input shifted by +-h, alpha = 0.5"
+  ./neuron replay 0.22 0.1
   echo "-- windowed regression, alpha = 0.5"
   ./neuron winreg 0.22 0.1
   echo "-- windowed regression, alpha = 1"

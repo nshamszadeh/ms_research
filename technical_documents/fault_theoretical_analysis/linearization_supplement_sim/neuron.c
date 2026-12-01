@@ -12,6 +12,8 @@
      fi      mean input, rate without noise, rate with noise     (Figure 2)
      stats   operating point, step-by-step regression slope,
              f'(mu) by central difference and gamma = f'/G_DC
+     replay  f'(mu) by replaying one recorded input shifted by +-h,
+             for h = 0.01, 0.02, 0.04
      sine    gain from Vf to rate at input periods P: P, gain    (Figure 3)
      winreg  regression slope of window-averaged spikes on
              window-averaged Vf, for several window lengths
@@ -76,7 +78,7 @@ static double xs[MAXN];
 static char sps[MAXN];
 
 int main(int argc, char **argv) {
-    if (argc < 4) { fprintf(stderr, "usage: %s trace|fi|stats|sine|winreg mu sigma\n", argv[0]); return 1; }
+    if (argc < 4) { fprintf(stderr, "usage: %s trace|fi|stats|replay|sine|winreg|drive mu sigma\n", argv[0]); return 1; }
     double mu0 = atof(argv[2]), sig0 = atof(argv[3]);
     if (getenv("ALPHA")) A = atof(getenv("ALPHA"));
     c[0] = 1;
@@ -111,6 +113,23 @@ int main(int argc, char **argv) {
         printf("alpha=%.2f epsL=%.4f Gdc=%.4f mu0=%.3f sigma=%.3f\n", A, epsL, Gdc, mu0, sig0);
         printf("r=%.4f meanVf=%.4f (Gdc*mu0=%.4f) sdVf=%.4f\n", r, mx, Gdc * mu0, sqrt(vx));
         printf("step-by-step regression slope=%.4f  fprime=%.4f  gamma=fprime/Gdc=%.4f\n", greg, fp, fp / Gdc);
+    } else if (!strcmp(argv[1], "replay")) {
+        /* record one input mu + sigma*xi_n, then replay it shifted by +h and -h through fresh copies */
+        long burn = 5000, N = 4000000;
+        for (long i = 0; i < burn + N; i++) xs[i] = sig0 * gauss();
+        double hs[] = {0.01, 0.02, 0.04};
+        for (int k = 0; k < 3; k++) {
+            long cnt[2] = {0, 0};
+            for (int j = 0; j < 2; j++) {
+                st_t s; memset(&s, 0, sizeof s); double V, Vf, d = j ? -hs[k] : hs[k];
+                for (long i = 0; i < burn + N; i++) {
+                    int sp = step(&s, mu0 + d + xs[i], &V, &Vf);
+                    if (i >= burn) cnt[j] += sp;
+                }
+            }
+            double fp = (double)(cnt[0] - cnt[1]) / N / (2 * hs[k]);
+            printf("replay h=%.3f  fprime=%.4f  gamma=%.4f\n", hs[k], fp, fp / Gdc);
+        }
     } else if (!strcmp(argv[1], "sine")) {
         /* add 0.02*sin(2*pi*n/P) to the mean input; gain = |rate component| / |Vf component| at that period */
         double P[] = {20000, 5000, 2000, 1000, 500, 300, 200, 100, 50, 30, 20, 10, 5}, amp = 0.02;
