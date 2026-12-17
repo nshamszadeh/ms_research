@@ -1,0 +1,13 @@
+# Build products: `make` writes every binary here.
+build/
+
+# Raw simulation outputs (simulation_plan.md §7: results/ is gitignored).
+# Summaries that documents cite go in RESULTS.md or figures/, not here.
+results/
+
+# Python bytecode from the check scripts.
+__pycache__/
+*.pyc
+
+# Vim swap files (as in spires-rl-1.0).
+.*.sw?
