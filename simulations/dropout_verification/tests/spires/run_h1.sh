@@ -5,9 +5,12 @@
 #
 # Usage, from this folder:  ./run_h1.sh [outdir]
 # Binaries and logs go to outdir (default: a temp dir).
+# H1_COPIES sets the copy counts of the load test, space-separated; the
+# default is the laptop's list. On ORCA (64 cores): H1_COPIES="1 16 32 48 60 64".
 set -euo pipefail
 S=../../../../../spires-rl-1.0
 OUT=${1:-$(mktemp -d)}
+H1_COPIES=${H1_COPIES:-"1 6 12 16 22"}
 mkdir -p "$OUT"
 LIBS="$S/lib/libspires.a -fopenmp -lopenblas -llapacke -lm"
 
@@ -38,7 +41,7 @@ done
 "$OUT/b_h1" spiking 1024 578 60
 
 echo "=== H1c throughput under load: k concurrent copies of (spiking, L=1024, 8 inputs)"
-for k in 1 6 12 16 22; do
+for k in $H1_COPIES; do
   for i in $(seq 1 $k); do "$OUT/b_h1" spiking 1024 8 0 > "$OUT/load_${k}_$i.txt" & done
   wait
   awk -v k=$k '{s+=$5; if (min==""||$5<min) min=$5; if ($5>max) max=$5}

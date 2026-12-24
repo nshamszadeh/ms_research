@@ -4,6 +4,17 @@
 
 **Written:** 2026-12-24 by Claude, in the decisions session, at the user's request ("Let's get orca ready … create a handoff for an agent to work on setting up orca for optuna search and calibration").
 
+**Status (2026-12-24, ORCA setup session): in progress.**
+- **Steps 1–4 done.**
+  - Both repositories cloned on ORCA under `~/research/`, at ms_research 8f5ff18 and SPIRES fc80df2.
+  - Toolchain found, plus the `orca_lib` link.
+  - Built on orcaga01 (job 360311); one run's provenance checked.
+  - Python is `~/venv`.
+  - Details: `ai_usage_logs/2026-12-24.md`, "ORCA setup session".
+- **Step 5 partly done.** `orca/env.sh`, `build.sbatch`, `h1.sbatch` and `README.md` are written. There's no general node template yet: `env.sh` holds the shared part.
+- **Step 6 waiting.** `run_h1.sh` now takes `H1_COPIES`. The user commits; then ORCA pulls and H1 is submitted.
+- The user has given Claude a shell on ORCA (`ssh orca`). Every file transfer and job submission is shown to the user first.
+
 **Paths:** relative to `ms_research/simulations/dropout_verification/` (the simulation folder) unless they start with `ms_research/`. The **plan** is `ms_research/technical_documents/fault_theoretical_analysis/simulation_plan.md`.
 
 ## Read first
@@ -31,12 +42,17 @@
 - **Nothing run here is an OP1 result.** Timing runs and test runs are reported in `RESULTS.md` as setup checks only.
 - **Don't change the code's defaults.** In particular, the change of the training window to 20 000 steps belongs to the calibration session. For timing at 20 000 steps, set `train = 20000` in a copy of a test config.
 
-## ORCA facts (from https://orca.pdx.edu/, read 2026-12-15; check that they still hold)
+## ORCA facts (checked on ORCA itself on 2026-12-24; the site, read 2026-12-15, was wrong in places)
 
-- 25 nodes, each an AMD EPYC 9534 (64 cores) with 576 GB RAM and 4 GPUs.
-- Slurm. Partitions: `short` 4 h, `normal` 7 days, `long` 20 days. Job arrays work. A job gets one core unless it asks for more. The per-user limits are on the site; read them and report them.
-- Lmod; gcc 13.2.0. **OpenBLAS and LAPACKE are not listed**, so check (module, Spack, or a system copy).
-- Storage: `/home` 100 GB, backed up; `/scratch` via `ws_allocate`, 30 days at most, 5 extensions. OP1's outputs are small JSONs, so `/home` is enough.
+- **Nodes:** 25 compute nodes, `orcaga01`–`orcaga25`. Each has one AMD EPYC 9534 (64 cores, 1 thread per core, 4 NUMA nodes), about 570 GB of memory and 4 GPUs. There are two GPU types, given as Slurm features: `l40s` on orcaga01–06 and `a30` on orcaga07–25. The CPU was confirmed on orcaga01 only; H1's cross-node check covers one node of each type.
+- **Login node:** an Intel Xeon Gold 6542Y, a different CPU, so build and run only on compute nodes.
+- **OS and scheduler:** Rocky Linux 9.9, Slurm 25.05.9.
+- **Partitions:** `short` 4 h, `normal` (the default) 1 day, `long` 7 days, `osg` 3 days. The site said `normal` 7 days and `long` 20 days. Job arrays work. A job gets one core unless it asks for more. No per-user limits are set on the account. On 2026-12-24 only 0–2 nodes were completely free at a time, so whole-node jobs may queue.
+- **Toolchain:** Lmod with Spack-built modules. gcc is 13.4.0, loaded by default (the site said 13.2.0).
+  - OpenBLAS: module `openblas/0.3.30-gcc-13.4.0`. Single-threaded build, CPU kernels chosen at run time. LAPACKE and CBLAS are built into `libopenblas.so`, and there is no separate `liblapacke`. `~/research/orca_lib/liblapacke.so` links to the module's `libopenblas.so`, so `-llapacke` works without code changes (`orca/README.md`).
+  - The module sets no `CPATH` or `LIBRARY_PATH`; `orca/env.sh` sets them.
+- **Python:** the system Python (3.9) and the `python/3.12.12` and `python/3.14.0` modules have no numpy. The user's existing `~/venv` (built on `python/3.12.12-gcc-13.4.0`) has numpy 2.5.2, scipy 1.18.1 and Optuna 4.9.0.
+- **Storage:** `/home` 100 GB, backed up; `/scratch` via `ws_allocate`, 30 days at most, 5 extensions. OP1's outputs are small JSONs, so `/home` is enough. (Storage not rechecked.)
 
 ## Order of work
 
