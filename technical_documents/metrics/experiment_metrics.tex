@@ -65,7 +65,7 @@ Each task has a performance metric $P$, a direction (higher or lower is better),
 \[
 \frac{dx}{dt} = a\,\frac{x(t-\tau_{\mathrm{MG}})}{1 + x(t-\tau_{\mathrm{MG}})^{10}} - b\,x(t), \qquad a = 0.2,\ b = 0.1,\ \tau_{\mathrm{MG}} = 17,
 \]
-the standard chaotic setting. The reservoir is driven by $x_n$ and the readout predicts $x_{n+h}$ for horizon $h$ \decide{prediction horizon $h$, sampling step, and train and test lengths}. Over a test window $\mathcal{T}$ of $T$ steps after the washout, with target $y_n = x_{n+h}$ and prediction $\hat y_n$,
+the standard chaotic setting. The reservoir is driven by $u_n = \tanh(x_n - 1)$, the shift used for this benchmark~\cite{jaeger2001,wringe2025}, so that the input carries no large constant component that would act as an extra bias. The readout predicts the untransformed $x_{n+h}$ with horizon $h = 6$, the usual horizon for direct prediction of this series \decide{citation for the 6-step horizon, to be verified; sampling step, and train and test lengths}. Over a test window $\mathcal{T}$ of $T$ steps after the washout, with target $y_n = x_{n+h}$ and prediction $\hat y_n$,
 \[
 \mathrm{NRMSE} = \frac{\sqrt{\tfrac{1}{T}\sum_{n\in\mathcal{T}} (\hat y_n - y_n)^2}}{\sigma_y}, \qquad \sigma_y^2 = \frac{1}{T}\sum_{n\in\mathcal{T}} (y_n - \bar y)^2.
 \]
@@ -110,7 +110,7 @@ Normalized loss is meaningful only for a reservoir that has skill to lose. For e
 \toprule
 Task & Metric $P$ & Better & Floor $\Pfl$ & Orientation $\sigma_t$ & Gate on $\bar P(0)$ \\
 \midrule
-Mackey-Glass & NRMSE & lower & 1 & $-1$ & \decide{threshold, e.g.\ $\le 0.1$} \\
+Mackey-Glass & NRMSE & lower & 1 & $-1$ & \decide{threshold. The example $\le 0.1$ assumed a 1-step horizon: at $h = 6$ the linear control reaches about 0.29 and persistence 0.82, so the threshold must be restated before calibration} \\
 N-MNIST & accuracy & higher & 0.10 & $+1$ & \decide{threshold, e.g.\ $\ge 0.90$} \\
 Cart-pole & mean return & higher & random policy & $+1$ & $\ge 475$ (CartPole-v1 solved) \\
 \bottomrule
@@ -203,7 +203,11 @@ For a dropped set $\mathcal{S}$ with survivors $\mathcal{U}$, subscripts select 
 \]
 with $\varepsilon_L$ the truncation leak (Eq.~\texttt{eq:epsL}).
 
-\paragraph{Where $\alpha$ enters.} At a fixed operating point $(r, \gamma)$ the shift does not depend on $\alpha$, apart from $\varepsilon_L$ (Section~\textit{Where the reservoir settles} of~\cite{theory}). Any $\alpha$-dependence of the prediction therefore comes from two sources: the operating point $(r, \gamma, A)$, which is measured separately at each $\alpha$, and $\varepsilon_L$. This is why the prediction must use each order's own golden measurements.
+\paragraph{Where $\alpha$ enters.} With $\Delta t = 1$, the diagonal of $A_{\mathcal{U}\mathcal{U}} - \varepsilon_L\Id$ is $-(\tau_m^{-1} + \varepsilon_L) = -G_{\mathrm{DC}}^{-1}$, so $\varepsilon_L$ enters the shift only through the DC gain. For a fixed weight matrix $W$ and a fixed operating point $(r, \gamma)$, the shift therefore depends on $\alpha$ only through $\varepsilon_L$ (Section~\textit{Where the reservoir settles} of~\cite{theory}). The experiments do not fix $W$. Calibration sets the scale of $W$ at each $\alpha$ so that the loop gain $g_0 G_{\mathrm{DC}}$ matches a common target (simulation plan, Section~5.2). If $r$ and $\gamma$ were also the same at every $\alpha$, that scale would be proportional to $G_{\mathrm{DC}}^{-1}$, and $G_{\mathrm{DC}}$, and with it $\varepsilon_L$, would cancel from the shift exactly: for $W = W_0/G_{\mathrm{DC}}$,
+\[
+\delta^*_L(\mathcal{S}) = \big(-\Id + (W_0\,\mathrm{diag}(\gamma))_{\mathcal{U}\mathcal{U}}\big)^{-1} (W_0)_{\mathcal{U}\mathcal{S}}\; r_{\mathcal{S}}.
+\]
+A linear-reservoir test confirms this to 7 printed digits at every $\alpha$ and at $L = 256$ and $1024$ (test LF1 of the simulation plan). In the spiking reservoirs, $r$ and $\gamma$ differ between orders even at a matched loop gain. Any $\alpha$-dependence of the prediction therefore comes from the measured operating point $(r, \gamma)$, from the calibrated scale of $W$ that goes with it, and from the readout through $\Delta\bar y$ below, not from $\varepsilon_L$ on its own. This is why the prediction must use each order's own golden measurements.
 
 \paragraph{Output-level shift.} The task sees the shift through the frozen readout $W_{\mathrm{out}}$, which has one row per output and $K$ outputs. The mean output changes by the propagated shift minus the dropped neurons' lost mean contribution (the direct channel of Eq.~\texttt{eq:error}):
 \[
@@ -359,6 +363,19 @@ G.~Orchard, A.~Jayawant, G.~K. Cohen and N.~Thakor,
 ``Converting static image datasets to spiking neuromorphic datasets using saccades,''
 \emph{Frontiers in Neuroscience}, vol.~9, art.~437, 2015.
 \href{https://doi.org/10.3389/fnins.2015.00437}{doi:10.3389/fnins.2015.00437}.
+
+\bibitem{jaeger2001}
+H.~Jaeger,
+``The `echo state' approach to analysing and training recurrent neural networks---with an erratum note,''
+GMD Report 148, GMD -- German National Research Center for Information Technology, Sankt Augustin, 2001.
+\href{https://doi.org/10.24406/publica-fhg-291111}{doi:10.24406/publica-fhg-291111}.
+
+\bibitem{wringe2025}
+C.~Wringe, M.~Trefzer and S.~Stepney,
+``Reservoir computing benchmarks: a tutorial review and critique,''
+\emph{International Journal of Parallel, Emergent and Distributed Systems}, vol.~40, no.~4, pp.~313--351, 2025.
+\href{https://doi.org/10.1080/17445760.2025.2472211}{doi:10.1080/17445760.2025.2472211}.
+Section and equation numbers cited here are those of arXiv:2405.06561v2.
 
 \end{thebibliography}
 

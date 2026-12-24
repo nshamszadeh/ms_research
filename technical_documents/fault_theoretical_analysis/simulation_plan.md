@@ -144,7 +144,7 @@ Each addition gets a test: H0 for all, plus the checks under OP2 (A1, A2), MX4 (
 - N = 400, decision **D3** (the proposal's precision target, 5 points of fault fraction, is 20 of 400 neurons). `SPIRES_CONN_RANDOM`, `connectivity = 0.1`.
 - `FLIF_GL` neurons, α ∈ {0.1, 0.2, …, 1.0}. At α = 1 the GL update is exactly the forward-Euler LIF ($c_1 = -1$, $c_k = 0$ for k ≥ 2), so the integer-order baseline runs through the same code as every other order.
 - `dt = 1`, $\tau_m = 10$, $V_{\mathrm{th}} = 1$, $V_{\mathrm{reset}} = V_{\mathrm{rest}} = 0$, $t_{\mathrm{ref}} = 0$. **Keep $V_{\mathrm{rest}} = 0$ in every run** (decided 2026-12-15, with T4). Only then do three things agree on how the run starts: SPIRES (history summed over the steps since reset; $x_0 = V_{\mathrm{rest}}$ used only in the leak), the FPGA (history RAM cleared to 0, always L MACs, leak folded into $c_1$), and `eq:linfor` read with zero pre-history. A resting offset is expressed through the bias instead: $V_{\mathrm{rest}}$ enters the update only as $V_{\mathrm{rest}}/\tau_m$, the same as bias. The bias $b$, `input_strength` and `spectral_radius` are set per (task, α) by calibration (Section 5.2).
-- History length: **decision D2**. Proposed L = 1024 (`T_mem = 1025`). The truncation leak $\varepsilon_L$ and DC gain $G_{\mathrm{DC}} = (1/\tau_m + \varepsilon_L)^{-1}$ vary strongly with α at any practical L:
+- History length: **decision D2, decided by the user on 2026-12-22: L = 1024** (`T_mem = 1025`). It matches the FPGA design's history buffer (Lmax = 1024, `fpga_design_log/resource_budget.pdf`) and the tentative hardware size (D14), so the hardware-matched simulation differs from this study in N only. The truncation leak $\varepsilon_L$ and DC gain $G_{\mathrm{DC}} = (1/\tau_m + \varepsilon_L)^{-1}$ vary strongly with α at any practical L:
 
   | α | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 |
   |---|---|---|---|---|---|---|---|---|---|---|
@@ -160,21 +160,329 @@ Each addition gets a test: H0 for all, plus the checks under OP2 (A1, A2), MX4 (
 
 **Decision D1: matched operating point (option b). Decided by the user on 2026-12-15.**
 
-Changing α changes three things at once: the DC gain $G_{\mathrm{DC}}$ (Section 5.1), the effective recurrent gain $g$ (through each neuron's γ), and the memory kernel. Only the last is the object of study. Option (b) holds the first two fixed, so H1 asks: *at the same activity and the same distance to instability, is a fractional memory kernel less fault-tolerant?* It also makes H2 a sharp test, because with the operating point matched, differences in $M(\alpha)$ come only from $\varepsilon_L$ and the spread of γ.
+Changing α changes three things at once: the DC gain $G_{\mathrm{DC}}$ (Section 5.1), the effective recurrent gain $g$ (through each neuron's γ), and the memory kernel. Only the last is the object of study. Option (b) holds the first two fixed, so H1 asks: *at the same activity and the same distance to instability, is a fractional memory kernel less fault-tolerant?* It also makes H2 a sharp test. With $g_0 G_{\mathrm{DC}}$ matched, the truncation leak $\varepsilon_L$ cancels exactly from the predicted state-level shift $\delta^*_L(\mathcal{S})$. In LF1, a linear reservoir given the same operating point at every α had the same $\delta^*$ at every α and at both L, to 7 printed digits (`RESULTS.md`, LF1). So differences in $M(\alpha)$ come from the measured operating point, meaning the rates and the spread of γ, which calibration does not equalize, and from the readout. They do not come from $\varepsilon_L$ directly.
 
-**Target.** Per (task, α):
-- $b$ and `input_strength` set so that ≥ 70% of neurons are active at 0.02–0.15 spikes per step;
-- `spectral_radius` set so that $g\,G_{\mathrm{DC}}$ is within 5% of a common target (proposed 0.8).
+**Target: method D, matching the α = 1 task optimum. Decided by the user on 2026-12-22; this settles DEBT TD20 and D1a.** Per task:
+- **Reference.** At α = 1, `bias`, `input_strength` and `spectral_radius` are set to the values with the lowest fault-free validation error on the task.
+- **Matching.** At every other α, the same three knobs are set so that three statistics match the reference within the reference's own seed-to-seed spread:
+  - the mean firing rate $\bar r$;
+  - the silent fraction $s$;
+  - the loop gain $G = g_0 G_{\mathrm{DC}}$.
+
+The reference's $G$ is the common gain target, replacing the proposed 0.8. The full definition is under "Method D", the step-by-step implementation under "Implementing method D", and the candidates that were considered (A–C) under "How the operating point was chosen".
 
 The regime is defined by $g\,G_{\mathrm{DC}}$ rather than $g\tau_m$ (pitfall 2); at α = 1 they coincide. This settles the open question from the theory review for this plan; the theory document's own wording is the user's call.
 
-**Procedure (OP1).**
-1. Start from the DC-normalized configuration: the α = 1 values of $b$, `input_strength` and `spectral_radius`, each multiplied by $G_{\mathrm{DC}}(1)/G_{\mathrm{DC}}(\alpha)$, computed exactly from α and L. Because $\bar V = G_{\mathrm{DC}}(V_{\mathrm{rest}}/\tau_m + \bar I + b)$, this gives every order the same mean potential for the same mean drive, and approximately the same $g\,G_{\mathrm{DC}}$. It is only a starting point.
-2. Golden run on one seed, then measure rates and γ by replay (OP2).
-3. Adjust $b$ and `input_strength` for activity, and `spectral_radius` for $g\,G_{\mathrm{DC}}$. Repeat from step 2 until both are on target (expected 1–3 rounds).
-4. Check on 10 seeds: the median $g\,G_{\mathrm{DC}}$ must be within 5% of target, and the activity in band.
+#### Terms used in this section
 
-All seeds use the calibrated parameters; only the random weights differ. Save each configuration in `experiments/`, with the achieved activity and $g\,G_{\mathrm{DC}}$.
+Test IDs: **OP1** is this calibration. **OP2** is the operating-point measurement of Section 5.6 (rates, γ, $\bar V$, $g_0$). **OP3** is the stationarity check of Section 6, Phase 2.
+
+| Term | Meaning here |
+|---|---|
+| Rate $r_j$ | Neuron *j*'s spikes per step, over the measurement window after the washout (10 000 steps in the probes, so the smallest nonzero rate is 0.0001). With $\tau_m$ = 10 steps, 0.02–0.15 spikes per step is 0.2–1.5 spikes per membrane time constant |
+| Silent / active | Silent: no spike in the window. Active: at least one spike |
+| Silent by default | Silent with the recurrence switched off (`spectral_radius` = 0), with the same input and bias. A neuron that fires without recurrence but is silenced by it is silent but *not* silent by default |
+| $G_{\mathrm{DC}}$ | The neuron's DC gain: its steady free potential per unit constant input, $(1/\tau_m + \varepsilon_L)^{-1}$ (Section 5.1) |
+| $\bar V_j$ | Mean free potential, $G_{\mathrm{DC}}(V_{\mathrm{rest}}/\tau_m + \bar I_j + b)$ (Section 5.6). It is in threshold units, because $V_{\mathrm{th}} = 1$ |
+| Mean-driven / fluctuation-driven | Mean-driven: an active neuron with $\bar V_j \ge V_{\mathrm{th}}$, which would fire even with a constant input. Fluctuation-driven: an active neuron with $\bar V_j < V_{\mathrm{th}}$, which fires only when the input fluctuates above its mean. Because $\bar V_j$ already includes $G_{\mathrm{DC}}(\alpha)$, the test means the same thing at every order |
+| γ, flag | $\gamma_j$ is the neuron's linear-response gain: the slope of its rate against its input, divided by $G_{\mathrm{DC}}$ (Section 5.6). It is estimated at three step sizes (h/2, h, 2h). Flag 0 means the three agree within 10%; flag 1 means they disagree; flag 2 means a zero slope (DEBT TD9) |
+| $g_0\,G_{\mathrm{DC}}$ | The loop gain: the effective recurrent gain $g_0 = \rho(W\,\mathrm{diag}(\gamma))$ times $G_{\mathrm{DC}}$. At 1 the linearized reservoir becomes unstable, so it measures the distance to instability (pitfall 2) |
+| ISI, CV, LV | ISI: interspike interval, the time between consecutive spikes of one neuron. CV: coefficient of variation of the ISIs, their standard deviation divided by their mean; 1 for a Poisson process, 0 for perfectly regular firing. LV: local variation (Shinomoto et al. 2003), which compares each ISI only with the next one. It is also 1 for a Poisson process, but a slow drift in the rate barely changes it, whereas the drift inflates the CV |
+| Pairwise correlation | The Pearson correlation of two neurons' spike counts in bins of 1, 2, 5 or 10 steps, averaged over pairs (Kumar et al. 2008, §2.6) |
+| Residual correlation | The same correlation, but of each neuron's deviation from its own input-driven, time-varying mean activity (Renart et al. 2010). It removes the part of the correlation that comes from all neurons receiving the same input signal |
+| AI state | Asynchronous irregular state (Brunel 2000): constant population activity (stationary), neurons firing irregularly (CV near 1) and nearly independently (low correlation) |
+| IQR | Interquartile range: the 75th percentile minus the 25th percentile |
+| Lognormal | A distribution whose logarithm is normal. For ln(rate) normal with variance σ², the IQR of ln(rate) is 2 × 0.6745 × σ |
+| Stationary | Passes OP3: each neuron's rate in the two halves of the window agrees within 3 batch-means standard errors, for ≥ 90% of neurons |
+| NRMSE | Normalized root-mean-square error of the Mackey-Glass prediction: the RMS error divided by the target's standard deviation. 1 for always predicting the mean (metrics document; TK1) |
+| Validation error | The NRMSE on the last 20% of the training window, with the readout fitted on the first 80%. `mg_run` with `lambda = auto` reports it for each λ of its grid (`readout.validation`). It never uses the test segment, which gives $P(0)$ |
+| Calibration seeds | Seeds used only for calibration, not for the sweeps. Proposed 10001–10010 (DEBT TD21(b)); the search seed is 10001 |
+| Reference | The α = 1 configuration chosen in Stage 1 of the implementation, and its measured statistics on the calibration seeds |
+| Mean rate $\bar r$, silent fraction $s$ | Over all N neurons, silent ones included, in the training window: `activity_train.mean_rate` and `activity_train.frac_silent` in the `mg_run` JSON |
+| Criticality, edge of chaos | The boundary between dynamics in which activity dies out (subcritical, stable) and dynamics in which it grows or becomes chaotic. In a spiking network the distance to it can be measured by the branching ratio *m*, the average number of spikes that one spike causes in the next time bin (Cramer et al. 2020, Eq. 17); *m* = 1 is critical |
+
+#### How the operating point was chosen (DEBT TD20; decided 2026-12-22)
+
+This subsection records the candidates and the evidence, for the thesis's justification. The decision is method D.
+
+**Why the original rule was replaced.** The probes of 2026-12-18 (`RESULTS.md`, "OP1 feasibility probe" and the α = 0.3 follow-up) found that the original rule caps the loop gain well below 0.8. With the rule met, the highest $g_0 G_{\mathrm{DC}}$ was 0.530, 0.550 and 0.571 at α = 1 (seeds 1–3, at `spectral_radius` 1.0, `input_strength` 1.0, `bias` 0.08), and 0.442, 0.444 and 0.447 at α = 0.3. Raising `spectral_radius` spreads the rates both ways: at 0.79, 16% of neurons are silent and 32% fire above 0.15. The user then asked for an activity rule "we can justify by previous work and literature, i.e. citation, rather than an arbitrary choice" (2026-12-18), and asked how silent neurons should count.
+
+**What the literature gives.** Read in full (DEBT TD20 has the quotes and pages): Brunel 2000, Kumar et al. 2008, Renart et al. 2010, Rajan et al. 2010, Roxin et al. 2011, Teka et al. 2014, Maass et al. 2002, Maass & Markram 2004, Maass et al. 2007, Cucchi et al. 2022, Freddi et al. 2025, Wang & Wang 2026 and Cramer et al. 2020. **None gives a firing-rate band, a fraction of neurons that must be active, or a numeric CV or correlation cutoff for a spiking reservoir.** They do support these parts of a rule:
+
+| Part | What the source says | Source |
+|---|---|---|
+| Stationarity | The AI state has "stationary global activity but strongly irregular individual firing at low rates" | Brunel 2000, p. 184 |
+| Irregularity | "In the whole low-activity region, the CV is close to or higher than one" | Brunel 2000, p. 188; Kumar et al. 2008, §2.6 (CV², with 1 for Poisson) |
+| Asynchrony under a time-varying input | Asynchrony holds "if r is computed with respect to the time-varying instantaneous average activity of each cell" | Renart et al. 2010, ms p. 3 |
+| Rate distribution | "a broad, skewed distribution of firing rates is a generic, and robust, feature of spiking networks operating in the fluctuation-driven regimen"; reference variance of ln(rate) 1.04, from Hromádka et al. 2008 | Roxin et al. 2011, pp. 16217, 16221 |
+| Silent neurons counted apart | About 10% of the neurons recorded by O'Connor et al. 2010 are silent; Roxin's fit leaves them out as "a delta function component at zero rate" | Roxin et al. 2011, p. 16224 |
+| Subthreshold mean drive | Reservoir neurons whose background current is below threshold, so they fire only when driven | Maass et al. 2002, p. 2557; Maass et al. 2007, Methods (PDF p. 16); Cramer et al. 2020, Methods p. 8 ("silent in the absence of input") |
+| Fractional order changes the firing statistics | At small α the threshold for spiking rises, the ISIs vary from intrinsic adaptation, and spike reliability rises | Teka et al. 2014, pp. 3, 7, 10 |
+| Criticality is not a target in itself | The edge of chaos "is not generally correct—it depends on the task"; the AI state is on the subcritical side; "For every single task complexity, a different distance to criticality is optimal" | Cucchi et al. 2022, PDF p. 22; Cramer et al. 2020, pp. 3–4 |
+
+The theory document assumes the same regime: its closed forms "assume small perturbations around a stationary asynchronous state" and "fail for neurons near threshold" (`neuron_dropout_FOR.tex`, Limitations).
+
+**Two measured facts behind the rate edges** (all 13 200 neurons of the 33 saved OP2 runs pooled; `RESULTS.md`, "Candidate activity rules scored on the probe points"):
+- **Lower edge, 0.02 spikes per step: below it γ can't be measured reliably.** The three step sizes agree (flag 0) for 55% of neurons at 0.01–0.02, 76% at 0.02–0.05 and ≥ 94% above 0.05. A neuron whose γ is unreliable makes $g_0$, and so the matching target, unreliable.
+- **Upper edge, about 0.10 spikes per step: above it neurons are mean-driven.** The share with $\bar V_j \ge V_{\mathrm{th}}$ is 3% at 0.02–0.05, 69% at 0.05–0.10 and 99% at 0.10–0.15. Mean-driven neurons are outside the fluctuation-driven regime that the rate-distribution and AI-state sources describe (Roxin et al. 2011, p. 16222: high-rate neurons "sample the f–I curve outside of the fluctuation-driven regimen"). By this test the upper edge would be nearer 0.10 than 0.15.
+
+**How silent neurons count.** Every candidate below counts all silent neurons, the strict choice. Recurrence makes most of them (DEBT TD20): at α = 1, seed 1, `input_strength` 0.6, there are 2 silent neurons at `spectral_radius` 0.5, 17 at 1.0 and 58 at 1.5, and each set contains the previous one. So leaving silent neurons out of the denominator would let a higher gain pass simply by silencing neurons. The citable alternative is to exclude only neurons that are **silent by default**: the sources above build reservoirs whose neurons don't fire without drive, and Roxin counts silent cells separately rather than ignoring them. That needs `spectral_radius` = 0 runs, which have not been made.
+
+**Candidates.** A–C describe an acceptable region and were not chosen. D, chosen, picks one reference point. Each is judged per seed: a point passes only if every part holds on that seed.
+
+**A. The original band, with its edges re-justified.**
+- Rule: ≥ 70% of all N neurons (silent ones included) have $0.02 \le r_j \le 0.15$.
+- Basis: the lower edge from γ measurability and the theory's near-threshold limit; the upper edge from the onset of mean-driven firing, which would argue for 0.10 rather than 0.15 (not scored at 0.10).
+- Weakness: **the 70% has no basis**, in the literature or in the measurements.
+
+**B. Rate distribution (Roxin et al. 2011).**
+- Rule: (1) silent ≤ 10% of all N neurons; (2) the IQR of ln($r_j$) over the active neurons ≤ 1.376; (3) stationary (OP3).
+- Basis:
+  - (1) The share of silent cells in O'Connor et al. 2010, which Roxin treats as a separate component (p. 16224).
+  - (2) A broad, skewed rate distribution marks the fluctuation-driven regime (p. 16217). The cutoff 1.376 = 2 × 0.6745 × √1.04 is the IQR of a lognormal with Roxin's reference variance of ln(rate), 1.04 (p. 16221). The IQR is used instead of the variance because neurons firing once or twice in the window give very negative log rates and would dominate a variance.
+  - (3) Brunel 2000, p. 184, and the theory's "stationary asynchronous state".
+- Weakness: both numbers are statistics of cortex, not derived for a reservoir. The log rates here are skewed the other way from Roxin's (a long tail of near-silent neurons; skewness −1.5 to −4.1), so the lognormal is a reference scale, not a fit.
+
+**C. Measurement-based.**
+- Rule: (1) $g_0 G_{\mathrm{DC}}$ changes by ≤ 5% across the ways of handling uncertain γ estimates; (2) silent ≤ 10%; (3) stationary (OP3).
+- The "ways" in (1) are the five values that OP2 already stores (`td9_variants`):
+  - the default γ;
+  - the median of the three step sizes;
+  - the 2h slope alone;
+  - flagged neurons' γ set to 0;
+  - silent neurons' γ set to 0.
+- The spread is (maximum − minimum) / default.
+- Basis: §5.2 matches $g_0 G_{\mathrm{DC}}$ across α within 5%. If an arbitrary estimation choice moves the gain by more than that, the point can't be matched meaningfully. Parts (2) and (3) as in B.
+- Weakness: it depends on how TD9 (the γ acceptance rule) is settled, and it is noisy near its cutoff: the same point gave 1.5%, 6.0% and 4.1% on seeds 1–3.
+
+**D. Match the α = 1 task optimum (proposed by the user and chosen, 2026-12-22).** Choose the α = 1 reference by fault-free validation error. Then match every order to the reference's mean rate, silent fraction and loop gain, within the reference's own seed spread. Defined in full under "Method D" below.
+
+**Parts not yet measurable (could be added to any candidate).**
+- **Irregularity by LV**, per neuron. The CV can't be used as is. The shared, slowly varying input inflates it, and so does the intrinsic adaptation of low orders (Teka et al. 2014, p. 3). At α = 1 the mean CV is 0.47–0.89 at `input_strength` ≤ 1.0, below Brunel's "close to or higher than one". So a CV cutoff from Brunel would reject most points that meet A. Needs a change to `harness/regime.c`, with known-answer tests.
+- **Asynchrony by residual correlation** (Renart et al. 2010). The raw correlation mostly reflects the shared input. At 10-step bins it is 0.21–0.25 at α = 0.3, against 0.006–0.20 at α = 1, as expected if reliability rises as α falls (Teka et al. 2014, p. 7). Needs repeated presentations of the same input from different initial states: a code change and new runs.
+- **Silent by default**, as above.
+- **Distance to criticality by the branching ratio** (Cramer et al. 2020, Eq. 17). This would be a cross-check of $g_0 G_{\mathrm{DC}}$, not a rule part. The shared input enters the fit and would need care.
+
+**Scores on the saved probe points** (no new runs; `analysis/score_activity_rules.py`; highest $g_0 G_{\mathrm{DC}}$ that meets the rule; every miss is listed in `RESULTS.md`):
+
+| Rule | α = 1, seed 1 | seed 2 | seed 3 | α = 0.3, seeds 1 / 2 / 3 |
+|---|---|---|---|---|
+| A | 0.530 | 0.554 | 0.571 | 0.442 / 0.444 / 0.447 |
+| B | 0.530 | 0.554 | 0.571 | 0.442 / 0.444 / 0.447 |
+| C | 0.588 (point not run on seeds 2–3) | 0.550 | 0.571 | 0.442 / 0.444 / 0.447 |
+
+- At α = 1, B accepts nearly the same points as A (one more), but every number in it has a source.
+- **The α = 0.3 limit is the same under A, B and C for a data reason.** OP2 exists at α = 0.3 only for the six points that met A. α = 0.3 activity runs at higher `spectral_radius` have ≤ 10% silent neurons, so B or C might accept them at a higher gain. That is untested.
+- Both high-gain points (0.754 and 0.789, α = 1) fail every rule on two parts each, so no candidate reaches the proposed 0.8.
+- D can't be scored from the saved data, because its reference point has not been found.
+
+**Comparison.**
+
+| | A: band | B: rate distribution | C: measurement | D: α = 1 task optimum |
+|---|---|---|---|---|
+| What it fixes | An acceptable region | An acceptable region | An acceptable region | One reference point, which also sets the D1a target |
+| Basis of its numbers | Edges measured and cited; **70% none** | All cited (cortical data, via Roxin) | The plan's own 5% matching tolerance | Reference from task performance; tolerance from the reference's seed spread |
+| Settles D1a | No | No | No | Yes |
+| Ties to the theory's regime | Lower edge (γ measurability) | Fluctuation-driven regime | Gain measurability | None: the reference may be mean-driven |
+| Fair across α | Same rule at every α | Same rule at every α | Same rule at every α | Favors α = 1, which alone is at its optimum |
+| Ready to use | Yes; scored | Yes; scored | Yes; scored, but noisy and depends on TD9 | No: needs D4, TD5, TD6, a wider search and a feasibility check |
+| Extra cost | None | None | None | About 45 CPU-minutes per seed at α = 1, plus matching runs; cart-pole much more |
+
+**Why D (user's decision, 2026-12-22; ranking D, B, C, A).**
+- D is the only candidate that also sets the gain target (D1a), and its target comes from the task, as Cramer et al. 2020 and Cucchi et al. 2022 argue it should.
+- Its tolerance is measured, not chosen.
+- It matches activity to a reference condition, as Maass et al. 2002 did.
+- B's numbers are cortical, and B leaves D1a open. C has no regime content and is noisy. A's 70% has no basis.
+- B and C stay in use as *reported* measures (below), and B is part of fallback F3b.
+
+#### Method D
+
+**Definition.** Per task:
+1. **Reference (α = 1).** The `bias`, `input_strength` and `spectral_radius` with the lowest fault-free **validation** error, pooled over the search seeds (Stage 1 below). The test segment is never used for this choice, because it gives $P(0)$, which H1 and H4 use.
+2. **Matched statistics.** For each calibration seed, from the training window:
+
+   | Statistic | Why this one |
+   |---|---|
+   | Mean rate $\bar r$ over all N neurons | Maass et al. 2002 matched "the average liquid activity" between the conditions compared (p. 2545). Mastin et al. 2026 state that α changes excitability, so comparisons across α need bias or input normalization (pp. 2–3) |
+   | Silent fraction $s$ over all N neurons | Equal mean rates don't give equal distributions. Among the best α = 0.3 probe points, those with mean rates of 0.14–0.20 have 11–26% silent neurons, against 5–8% at α = 1. Roxin et al. 2011 count silent cells as a separate component of the rate distribution (p. 16224) |
+   | Loop gain $G = g_0 G_{\mathrm{DC}}$ | The distance to instability, which D1 holds fixed (pitfall 2). Computed with the TD9 γ rule in force; all variants are stored (fallback F4) |
+
+   Three knobs can meet at most three targets, so no further statistic is matched.
+3. **Tolerance.** For each statistic *k*, the band is $\mu_k \pm h_k$:
+   - $\mu_k$ and $\sigma_k$ are the mean and standard deviation of statistic *k* over the reference's 10 calibration seeds.
+   - $h_k = 3\sigma_k$, but no narrower than a floor:
+     - for G, 5% of $\mu_G$, the matching tolerance D1 already uses;
+     - for $\bar r$, 2% of $\mu_{\bar r}$;
+     - for *s*, 0.005, i.e. 2 of 400 neurons.
+   - **Why 3σ:** the check is judged per seed, over 3 statistics × 10 seeds = 30 values. At 2σ even the reference's own seeds would all pass only about 25% of the time (0.954³⁰). At 3σ they would about 92% of the time (0.997³⁰). The floors only matter if a spread is tiny. The 3σ and the floors are **proposed**: confirm them with the user before they are reported as pass criteria (§0).
+   - **Mean-level condition (a switch).** The per-seed bands do not stop an order's 10-seed mean from sitting well off $\mu_k$: at α = 1 the loop-gain band may be about ±11% (saved probes, 3 seeds). With the switch on, an order must also have each statistic's 10-seed mean within that statistic's floor of $\mu_k$ (5% of $\mu_G$, 2% of $\mu_{\bar r}$, 0.005 for *s*), and Stage 3 aims at that too. Both verdicts, with and without the condition, are reported for every order, and the setting used is recorded in each configuration's header. Which verdict is the pass criterion: **open**, to be fixed before Stage 3 is judged (decision D1d).
+4. **Stationarity required:** the reference and every matched order pass OP3 (Brunel 2000, p. 184; the theory's "stationary asynchronous state").
+5. **Reported, not required, for the reference and every matched order:**
+   - B's measures: silent fraction and IQR of ln(rate);
+   - C's gain spread;
+   - the mean-driven fraction (neurons with $\bar V_j \ge V_{\mathrm{th}}$);
+   - the regime block (CV and pairwise correlation);
+   - OP2's acceptance (TD9);
+   - validation NRMSE and test NRMSE, which is $P(0)$.
+
+   These show which regime each configuration is in, and so how far H2 and H3's linear predictions can be trusted.
+
+**Justification, with the risks it carries.**
+- **The target comes from the task, not from a principle.** "For every single task complexity, a different distance to criticality is optimal" (Cramer et al. 2020, p. 4). The edge of chaos "is not generally correct—it depends on the task" (Cucchi et al. 2022, PDF p. 22).
+- **Matching a reference has precedent:** Maass et al. 2002 rescaled one condition "so that the average liquid activity is approximately the same" as the other (p. 2545). Published fractional sweeps either tune each order separately (Olivares & Santamaria 2026 evolve the bias and weights per α, with ranges "chosen to improve EA success", p. 3) or don't report the normalization (Mastin et al. 2026). D is stated and repeatable.
+- **It avoids option (c)'s problem.** Only α = 1 is tuned for performance, and every order shares the reference's G. So per-order tuning toward instability can't manufacture H4's anti-correlation.
+- **Risk: fractional orders sit at a point matched to α = 1, not their own optimum.** Their $P(0)$ may be lower, which affects the gate and how H1 is read. H1 asks about the integer-order reservoir as it would normally be tuned. Stage 5 (OP1c) measures how large the effect is.
+- **Risk: the reference may be mostly mean-driven.** The best probe points fire at 0.11–0.16 spikes per step, where almost every neuron has $\bar V_j \ge V_{\mathrm{th}}$. The theory's linearization assumes a stationary asynchronous state and fails near threshold (`neuron_dropout_FOR.tex`, Limitations). The reported regime measures show where the reference sits, H2a measures the consequence, and gate G2 lets the user decide (F6).
+
+**Evidence before Stage 1** (saved probes, fault-free test NRMSE at horizon 6, λ = 0.01; seed 1; not usable as the reference, because selection must use validation error):
+- The best of 158 α = 1 points has NRMSE 0.214, at `spectral_radius` 1.5, `input_strength` 2.5, `bias` 0.11. Both of the first two are the largest values tried, so the optimum lies outside that grid.
+- At that point: mean rate 0.157, 5.8% silent. G was not measured; the nearest OP2 point, (1.5, 2.5, −0.02), has 0.474.
+- The best α = 0.3 point (DC-normalized grid) reaches only NRMSE 0.41.
+
+#### Implementing method D
+
+Written for the agent that implements it. Follow §1.2 and these rules:
+- **Ask the user before each stage's runs,** quoting the cost in CPU-minutes. Run single-threaded (`OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1`). Each job uses one full ORCA node (64 cores) and runs up to 60 single-threaded runs at a time. **All of OP1, Stages 1–5, runs on ORCA** with one SPIRES build (platform rule, §5.7): Stage 1 fixes the reference that Stages 2–4 measure and match. Before Stage 1: OpenBLAS and LAPACKE available, SPIRES and the harness built there, and H1 passing there (`run_h1.sh` on one full node). The 50-seed OP2 runs for PR1 run on the MS1 platform. The user submits every Slurm job.
+- **Judge per seed** and list every miss. Never rescue a failing seed with a mean.
+- **Don't change** a target, tolerance, cap or grid rule written here without the user's approval. Record any deviation in the config header and in `RESULTS.md`.
+- **Every run builds a fresh reservoir** from (config, seed) (pitfall 11).
+
+**Code.**
+
+| Item | What it is |
+|---|---|
+| `analysis/op1_calibrate.py` (new) | The driver: Stages 1–4 (Stage 1's search through `op1_search.py`), resumable like `analysis/op1_probe.py`. Reuse that script's `gdc`, config writer and parallel runner |
+| `analysis/op1_search.py` (new) | Stages 1 and 5: the Optuna search (Stage 1). Optuna and its version are checked on ORCA and recorded in every output |
+| `mg_run` with `lambda = auto` | Validation error: the minimum over λ of `readout.validation` |
+| `mg_run` | Activity: `activity_train.mean_rate`, `activity_train.frac_silent` |
+| `mg_op2` | G (`op2.g0_GDC`), `op2.td9_variants`, `op3.pass`, `regime` |
+| `tasks/mackey_glass/mg_pick_lambda.py` | The fixed λ per configuration |
+| `analysis/score_activity_rules.py` | B's and C's measures |
+| Outputs | Run JSONs in `results/op1/mackey_glass/`; calibrated configs in `experiments/mackey_glass/alpha_<α>.cfg`; a summary JSON; a `RESULTS.md` entry |
+
+**Known-answer tests before any run.** Test, on synthetic JSONs with known answers:
+- the driver's objective extraction (minimum validation NRMSE, and the pooling over seeds as `mg_pick_lambda.py` does it);
+- the tolerance computation, including the floors;
+- the distance d (below);
+- the edge, cap and stopping logic;
+- the search on a synthetic objective with a known minimum (a quadratic in the log-scaled knobs, inside the ranges): it finds it within a stated tolerance;
+- two searches with the same sampler seed on the synthetic objective ask for identical parameters, trial for trial (the synchronous-batch replay, Stage 1);
+- the pooled objective equals `mg_pick_lambda.py`'s pooling on synthetic JSONs;
+- a run that crashes or returns a non-finite NRMSE is retried once and then recorded as a failed trial, not as a value.
+
+Also check that the driver's $\bar r$ and $s$ from `mg_run` agree with the same quantities from `mg_op2`'s per-neuron rates at one point. Both should use the training window; report it if they don't.
+
+**Stage 0. Prerequisites (gate G0: the user confirms each, or the proposed value stands).**
+- **Decided:** horizon 6 and input encoding $\tanh(x - 1)$ (TD5, 2026-12-17); history length L = 1024 (D2, 2026-12-22). Every probe so far used it, and ε_L and $G_{\mathrm{DC}}$ depend on it (§5.1). Training window 20 000 steps (D4, 2026-12-22; the probes used 10 000). The Mackey-Glass gate is set at G2 from α = 1 data only (2026-12-24).
+- **Prerequisites:** OP1 on ORCA (user, 2026-12-22), with OpenBLAS and LAPACKE available, SPIRES and the harness built there, and H1 passing there; Optuna and numpy importable in the driver's Python there, versions recorded.
+- **Proposed:**
+  - washout and test lengths of 5120 and 5000 (D4, TD5);
+  - calibration seeds 10001–10010; Stage 1 search seeds 10001–10003; Stage 3 search seed 10001 (TD21(b));
+  - γ rule for $g_0$: the current default, slope(h) (TD9; see F4);
+  - the round cap of Stage 3 (TD21(c));
+  - the mean-level switch's setting for the pass verdict (Method D, item 3);
+  - the Stage 1 search settings: ranges, sampler and seed, budget of 240 trials in batches of 20, the 5% edge rule, and the local grid (D1d).
+- If a length or L changes after calibration, Stages 1–4 must be repeated.
+
+**Run times quoted in Stages 1–5** were measured on the laptop with the probes' 10 000-step training window. With 20 000 steps, `mg_run` should take about 1.4 times as long (the training segment is about 40% of a fault-free run) and `mg_op2` up to about 2 times (it replays every neuron over the training window). Re-time both on the first runs before quoting a stage's cost. ORCA times are unmeasured. H1 on ORCA gives the per-run time at full load; quote stage costs from it.
+
+**Stage 1. Find the α = 1 reference** (Mackey-Glass, ORCA, one node). The search uses Optuna (user, 2026-12-22). The driver asks for a whole batch of trials, waits for all of them, and reports their results back in trial order before asking for the next batch. The sequence of trials then depends only on the sampler seed and on the run results, which are bitwise reproducible on one machine and build (H1), so the search replays exactly (checked by a known-answer test).
+1. **Search (Optuna).** Each trial is one knob setting, run with `mg_run`, `lambda = auto` and `fault_fracs = 0` on seeds 10001–10003. Objective: the pooled validation error, i.e. the square root of the mean over the three seeds of the squared validation NRMSE, at the λ that minimizes that mean (as `mg_pick_lambda.py` pools).
+   - **Ranges**, in α = 1 units (the units of `analysis/op1_probe.py`; at α = 1 they are the config values): `spectral_radius` log-uniform on [0.1, 5]; `input_strength` log-uniform on [0.1, 12]; `bias` uniform on [−0.15, 0.30]. These contain the whole coarse grid of the earlier draft of this stage and the saved probes' best point.
+   - **Sampler:** TPE (tree-structured Parzen estimator), multivariate, with the "constant liar" setting for parallel batches, the first 40 trials random, and sampler seed 20261222 (proposed).
+   - **Budget:** 240 trials in 12 synchronous batches of 20, i.e. 60 runs per batch. The first batch also evaluates the saved probes' best point (`spectral_radius` 1.5, `input_strength` 2.5, `bias` 0.11) as an enqueued trial; its laptop value is not used. That point was found by *test* NRMSE on seed 1, a sweep seed. It is kept as a starting trial by the user's choice (2026-12-22); here it is scored only on validation error over the search seeds, as one of 240 trials.
+   - **Storage:** Optuna's journal file, so an interrupted job resumes. Every trial's parameters, per-seed validation NRMSE and run JSONs are kept.
+   - **Cost:** 720 `mg_run` runs, about 4 CPU-hours at the laptop's speed (about 20 s per run with the 20 000-step training window). Wall time is about 12 batch durations, well within the `short` partition (4 h); quote the measured ORCA times before submitting.
+2. **Edges (F1).** If the best trial lies within 5% of a range's width of either end (in log terms for log-scaled knobs), stop and report (F1).
+3. **Map the minimum.** Run a 3 × 3 × 3 grid centred on the best trial, on seeds 10001–10003: `spectral_radius` and `input_strength` × {1/1.2, 1, 1.2}, `bias` ± 0.02. That is 81 runs, one batch. Report how flat the objective is there (F2).
+4. **Tie-break (F2).** Candidates: every evaluated point, search trials and grid together, within 5% of the best pooled objective, the 10 best at most.
+   - Run `mg_op2` on seed 10001 for each, in one batch.
+   - Drop any point that fails OP3, then choose the lowest G. A lower G is further from instability: "For some tasks, a reservoir far on the stable side performs better" (Cucchi et al. 2022, PDF p. 22), and "simple sum tasks … are optimally solved away from criticality" (Cramer et al. 2020, p. 4). It is also closer to the theory's small-perturbation regime.
+   - If every candidate fails OP3, stop and report. If the candidates lie in separate regions of the knob space, say so in the report.
+
+**Stage 2. Characterize the reference** (about 17 CPU-minutes at the old window, plus a few for WO1).
+1. Run `mg_run` (`lambda = auto`) and `mg_op2` at the reference on seeds 10001–10010.
+2. Run `mg_pick_lambda.py` on the 10 `mg_run` JSONs to get the fixed λ for α = 1 (F5 if it lands at the grid edge).
+3. Compute $\mu_k$, $\sigma_k$ and $h_k$ for $\bar r$, *s* and G (Method D, item 3). Check that every reference seed lies within its own bands, and report any that doesn't.
+4. Report:
+   - the knobs;
+   - the pooled validation NRMSE;
+   - the test NRMSE per seed;
+   - $\mu$, $\sigma$ and $h$;
+   - the measures of Method D, item 5.
+5. **Washout check (WO1).** The washout must be at least the reservoir's fading memory, so that "the reservoir is driven solely by the inputs and not influenced by its initial state" (Wringe et al. 2025, §9.2, PDF p. 36). Its length can be measured by "feeding the same input signal into the reservoir with different initial conditions … the time until convergence indicates a suitable duration of the washout period" (Cucchi et al. 2022, §3.6(c), PDF p. 24; also §3.5.3, PDF p. 22). WO1 does this at the reference, on seeds 10001–10003:
+   - **Two initial conditions, without restoring state.** Both copies are fresh reservoirs built from the same (config, seed) (pitfall 11). Copy A starts at $V = 0$ on the common input, as every run does. Copy B is first driven for 5120 steps by a different Mackey-Glass segment, from a pre-history drawn from a separate stream, and then receives the same common input. So it enters the common segment from a different, input-driven state.
+   - **What must converge.** A spiking reservoir need not converge exactly: unlike the echo-state networks of Cucchi et al. (§2.4.1, Fig. 4, PDF p. 10), spike times from two starts may never re-align. So WO1 compares the quantities the experiment uses. Over consecutive 512-step windows of the common segment (washout plus training window, 25 120 steps), it computes:
+     - the mean over neurons of $|r_j^A - r_j^B|$, divided by the mean rate;
+     - the same for the mean post-reset $V_j$ (the readout state);
+     - the RMS difference of the two copies' readout outputs divided by $\sigma_y$, with that seed's fixed-λ readout from step 2.
+   - **Convergence time.** $T_{\mathrm{conv}}$ is the start of the first window after which each measure stays within 10% of its plateau. The plateau is the median over the last 5 windows of the common segment. The plateau is reported too: a plateau well below the reference's test NRMSE means the two copies give practically the same predictions.
+   - **Pass:** $T_{\mathrm{conv}} \le$ 5120 steps (the washout) on every seed tested, for all three measures (F9 if not). Cost: 6 runs of about 30 000 steps, a few CPU-minutes. The 10% tolerance, the 512-step windows and the 5-window plateau are proposed (D4).
+
+**Gate G2.** The user reviews the reference before any matching (see F6), and **sets the Mackey-Glass fault-free gate here, from α = 1 data only** (user, 2026-12-24; DEBT TD3).
+- **What the user is shown:**
+  - Stage 1's trials, i.e. the pooled validation NRMSE over the knob space;
+  - the reference's validation and test NRMSE per seed (Stage 2);
+  - the task's baselines (`RESULTS.md`, "Mackey-Glass baselines at horizon 6"): persistence 0.819, the best memoryless predictor 0.732, a linear readout of the last 4 values 0.198.
+- **α = 1 data only.** The gate decides which fractional orders H1 compares, so it is fixed before any fractional order's task error exists. No order α < 1 is run on the task before G2. Any early check at α < 1 (for example, the activity checks at α = 0.1 and 0.2) reports activity only, not NRMSE. Earlier fractional numbers, recorded before this rule: the laptop probes of 2026-12-18 at α = 0.3, on a DC-normalized grid, not matched (best test NRMSE 0.41).
+- **What the user states:** the threshold on fault-free NRMSE, and whether it applies to the seed mean $\bar P(0)$ or to every seed. α = 1 must pass it, since the H1 verdict requires that.
+- **What the agent records:**
+  - the rule, its date, and a list of what was shown, in `RESULTS.md` and in every configuration header;
+  - a draft of the metrics document's gate cell, for the user's approval.
+- **The gate does not change once Stage 3 has started.**
+
+**Stage 3. Match each order**, in the order α = 0.9, 0.8, …, 0.1. About 80 CPU-minutes and 15 minutes of wall time per order: about 12 CPU-hours for all nine. Distance to target: $d = \max_k \lvert x_k - \mu_k\rvert / h_k$; a seed matches when d ≤ 1.
+1. **Start point:** the previous order's matched knobs; α = 0.9 starts from the reference. Don't start from DC normalization alone: at α = 0.3 it overshoots `spectral_radius` about threefold (2026-12-18 probe).
+2. **Bracket:** a 3 × 3 × 3 grid around the start point, run with `mg_op2` on seed 10001.
+   - `spectral_radius` and `input_strength` × {0.7, 1, 1.4};
+   - `bias` ± 0.04.
+
+   That is 27 runs at about 72 s: about 32 CPU-minutes. If the lowest d is on an edge of the grid, shift the grid that way; each shift counts as a round.
+3. **Refine.** Fit a local linear model of ($\bar r$, *s*, G) in (`bias`, ln `input_strength`, ln `spectral_radius`) by least squares over the evaluated points nearest the best. Solve it for the targets, then evaluate up to 6 candidates in parallel. Repeat until d ≤ 1 on seed 10001, or until the cap of **8 rounds** (proposed; TD21(c)), bracket shifts included. *s* moves in steps of 1/400, so use the least-squares fit, not finite differences.
+4. **10-seed check.** Run `mg_op2` on seeds 10001–10010, about 12 CPU-minutes. Pass: every seed has d ≤ 1 and passes OP3. List every miss.
+5. **If the check fails,** take one local-model step that moves the 10-seed means onto $\mu$, then check again. At most 2 such retargets; after that, F3.
+6. **λ:** run `mg_run` (`lambda = auto`) on the 10 seeds, then `mg_pick_lambda.py`.
+7. **Save** `experiments/mackey_glass/alpha_<α>.cfg`. Its header records:
+   - method D and the reference's file;
+   - $\mu$ and $h$;
+   - the achieved values per seed;
+   - the rounds used and any fallback;
+   - λ.
+
+**Stage 4. Report (gate G4).**
+- Write a `RESULTS.md` entry "OP1, method D, Mackey-Glass". Per α:
+  - the knobs;
+  - $\bar r$, *s* and G per seed, against the bands;
+  - validation and test NRMSE;
+  - the reported measures;
+  - fallbacks used;
+  - every miss.
+- Repeat WO1 at the lowest order matched (α = 0.1 if it is calibrated, otherwise the lowest that is) and at α = 0.5, seeds 10001–10003. Low orders have the longest-lived power-law memory within the L-step history, and the most leak from truncation (§5.1), so they bracket the range.
+- The user approves the configurations before PL1 and PR1.
+- Then OP2 on the D10 seeds (§5.6), on the MS1 platform.
+
+**Stage 5 (should). OP1c, each order's own optimum, reported only.** At each α < 1, run Stage 1's steps 1–3 with the same ranges in α = 1 units: each knob is multiplied by $G_{\mathrm{DC}}(1)/G_{\mathrm{DC}}(\alpha)$, as in `analysis/op1_probe.py`. Use sampler seed 20261222 + 10k for α = k/10 (so α = 0.3 uses 20261252), and do not enqueue a starting point. An order whose best trial is at a range edge is reported as such, without extension, unless the user asks. Report each order's own best validation NRMSE next to its matched one. This shows how much the matched point costs the fractional orders (the first risk above). The configurations found here are never used in the sweeps. Cost: about 4 CPU-hours per order, about 36 in all. Run it as a Slurm job array, one node per order, within the user's per-user limits.
+
+**Fallbacks.**
+
+| ID | Trigger | Action |
+|---|---|---|
+| F1 | The best Stage 1 trial is within 5% of a range's end | Stop and report the trend toward that end. Widen that range only with the user's approval: a new search whose ranges are widened, with the earlier trials added to it, and the same budget for the new region |
+| F2 | The objective is flat near its minimum | Stage 1, steps 3–4 |
+| F3a | An order fails Stage 3 (the cap, or the 10-seed check after 2 retargets) | Drop the silent-fraction target and match $\bar r$ and G only. Two targets with three knobs leave a one-parameter family; pick the member whose *s* is closest to $\mu_s$. Label the config "D-partial" and report the achieved *s*. If this also fails, F3b |
+| F3b | $\bar r$ or G can't be reached at some α | **Stop and ask the user.** Options to present: (i) exclude that order from H1 as not calibratable, as for a gate failure (most defensible for α ≤ 0.2, §8 item 5); (ii) recalibrate every order with candidate B at a common G, the lowest of each order's highest B-feasible G; (iii) move the reference to the best α = 1 point whose G is reachable at every α |
+| F4 | TD9 is settled with a γ rule other than the default | Recompute G for every saved OP2 run from the stored variants, with no rerun. If any seed leaves its band, redo Stage 3, steps 3–4, adjusting `spectral_radius` only |
+| F5 | The pooled λ lands at the grid's edge | Widen the λ grid (TD7) and rerun that configuration's λ runs |
+| F6 | At G2 the reference is mostly mean-driven, or fails OP2's acceptance target | The user decides: proceed with D, with H2a measuring the consequence, or F3b(ii) |
+| F7 | A candidate fails OP3 | It is not a match; the search continues. If there is no stationary match within the cap, F3b |
+| F8 | OP2's acceptance target (≥ 80% of active neurons unflagged at 10%) is missed | Report it; don't block, since TD9 is open |
+| F9 | WO1 fails: $T_{\mathrm{conv}}$ exceeds the washout on any seed tested | Stop and report every $T_{\mathrm{conv}}$. Options to present: lengthen the washout to the next multiple of L above the largest $T_{\mathrm{conv}}$, which means redoing Stages 1–4, because the training states change; or keep it and record the failure as a limitation. The user decides |
+
+**Other tasks** (D1b: one reference per task), after their pipeline tests pass:
+- **N-MNIST (after TK2):** the same stages. Objective: the validation classification error with the D6 features. Rates are averaged over the sample ensemble (§5.6).
+- **Cart-pole (after TK3):** calibrated open-loop on recorded expert trajectories (below). Proposed objective: the validation error of the behavior-cloned readout on held-out expert steps (D9). The closed-loop return is checked at the reference only. Quote the cost to the user before Stage 1 (D15).
+
+All seeds use the calibrated parameters; only the random weights differ.
 
 **Cart-pole.** The input depends on the policy, which depends on the readout, which is trained after calibration. Calibrate on recorded trajectories of the expert controller (D9), played back open-loop.
 
@@ -183,19 +491,40 @@ All seeds use the calibrated parameters; only the random weights differ. Save ea
 **Options not chosen** (for the thesis's justification of D1):
 - (a) Fixed SPIRES parameters across α (`spectral_radius` 0.9, summer bias fit $b(\alpha) = 0.057 + 0.986\,e^{-7.083\alpha}$). $g\,G_{\mathrm{DC}}$ would differ several-fold across α, so H1 would compare distances to instability. H2 would become nearly circular: $M(\alpha)$ and $f_{50}$ would both track that distance. The summer bias fit also comes from another configuration (Δt = 0.1, $\tau_m = 20$, L ≈ 100) and does not transfer. Kept as robustness variant RB3.
 - (c) Best $P(0)$ per α. Tuning for $P(0)$ pushes reservoirs toward instability, which also lowers $f_{50}$, so it could manufacture H4's anti-correlation. The most expensive option.
-- (d) DC-normalized scaling alone. Exact only for the mean drive. Input fluctuations pass through each kernel differently, so rates and γ do not match exactly. Used as the starting point of (b).
+- (d) DC-normalized scaling alone. Exact only for the mean drive. Input fluctuations pass through each kernel differently, so rates and γ do not match exactly. It was first planned as (b)'s starting point. It overshoots `spectral_radius` about threefold at α = 0.3, so method D starts each order from the previous order's match instead.
 - (e) Matched activity only. Leaves the distance to instability uncontrolled.
 
-**Robustness (RB3, Mackey-Glass).** Two other targets, $g\,G_{\mathrm{DC}}$ = 0.6 and 0.95 (replacing the proposal's "spectral radius 0.8 and 1.0"), and option (a). If the H1 verdict keeps its sign under (a), it does not depend on the normalization. If the sign flips, that is a finding: the tolerance differences then come from the operating point, not the memory kernel.
+**Robustness (RB3, Mackey-Glass).** Two other gain targets on either side of the reference, $0.75\,\mu_G$ and $\min(1.25\,\mu_G,\ 0.95)$, proposed 2026-12-22. They replace 0.6 and 0.95, which assumed a common target of 0.8, and the proposal's "spectral radius 0.8 and 1.0". Activity is matched to the reference as in method D. RB3 also runs option (a). If the H1 verdict keeps its sign under (a), it does not depend on the normalization. If the sign flips, that is a finding: the tolerance differences then come from the operating point, not the memory kernel.
+
+**References for this section.** Page numbers are journal pages unless marked "PDF p." or "ms p." (author manuscript). Read in full unless marked otherwise; quotes and pages are in DEBT TD20.
+- Brunel, N. (2000). Dynamics of sparsely connected networks of excitatory and inhibitory spiking neurons. *J. Comput. Neurosci.* 8:183–208.
+- Cramer, B., Stöckel, D., Kreft, M., Wibral, M., Schemmel, J., Meier, K. & Priesemann, V. (2020). Control of criticality and computation in spiking neuromorphic networks with plasticity. *Nat. Commun.* 11:2853.
+- Cucchi, M., Abreu, S., Ciccone, G., Brunner, D. & Kleemann, H. (2022). Hands-on reservoir computing: a tutorial for practical implementation. *Neuromorph. Comput. Eng.* 2:032002.
+- Freddi, Cicala, Marzetti & Basti (2025). A mean-field approach to criticality in spiking neural networks for reservoir computing. *Sci. Rep.* 15:34709.
+- Hromádka, T., DeWeese, M. R. & Zador, A. M. (2008). Sparse representation of sounds in the unanesthetized auditory cortex. *PLoS Biol.* 6:e16. Cited through Roxin et al. 2011; not read.
+- Kumar, A., Schrader, S., Aertsen, A. & Rotter, S. (2008). The high-conductance state of cortical networks. *Neural Comput.* 20:1–43.
+- Maass, W. & Markram, H. (2004). On the computational power of circuits of spiking neurons. *J. Comput. Syst. Sci.* 69:593–616.
+- Maass, W., Joshi, P. & Sontag, E. D. (2007). Computational aspects of feedback in neural circuits. *PLoS Comput. Biol.* 3:e165.
+- Maass, W., Natschläger, T. & Markram, H. (2002). Real-time computing without stable states. *Neural Comput.* 14:2531–2560.
+- Mastin, T., Anderson, N., McNeal, S., Tubbin, M. & Teuscher, C. (2026). Fractional-order systems for neuromorphic computing: software and hardware opportunities and challenges. *npj Unconv. Comput.* 3:24.
+- Olivares, E. & Santamaria, F. (2026). Fractional-order spiking neural networks for robust control. *Neurocomputing* 704:134878.
+- O'Connor, D. H., Peron, S. P., Huber, D. & Svoboda, K. (2010). Neural activity in barrel cortex underlying vibrissa-based object localization in mice. *Neuron* 67:1048–1061. Cited through Roxin et al. 2011; not read.
+- Rajan, K., Abbott, L. F. & Sompolinsky, H. (2010). Stimulus-dependent suppression of chaos in recurrent neural networks. *Phys. Rev. E* 82:011903.
+- Renart, A., de la Rocha, J., Bartho, P., Hollender, L., Parga, N., Reyes, A. & Harris, K. D. (2010). The asynchronous state in cortical circuits. *Science* 327:587–590.
+- Roxin, A., Brunel, N., Hansel, D., Mongillo, G. & van Vreeswijk, C. (2011). On the distribution of firing rates in networks of cortical neurons. *J. Neurosci.* 31:16217–16226.
+- Shinomoto, S., Shima, K. & Tanji, J. (2003). Differences in spiking patterns among cortical neurons. *Neural Comput.* 15:2823–2842. Defines LV; not read and not in Zotero.
+- Teka, W., Marinov, T. M. & Santamaria, F. (2014). Neuronal spike timing adaptation described with a fractional leaky integrate-and-fire model. *PLoS Comput. Biol.* 10:e1003526.
+- Wang & Wang (2026). Critical-like behavior in reservoir computing. *Commun. Theor. Phys.* 78:085602.
+- Wringe, C., Trefzer, M. & Stepney, S. (2025). Reservoir computing benchmarks: a tutorial review and critique. *Int. J. Parallel Emergent Distrib. Syst.* 40:313–351. Section numbers and PDF pages are those of arXiv:2405.06561v2.
 
 ### 5.3 Tasks
 
 Each task has an input encoding, a readout trained once on the fault-free reservoir and then frozen, and an evaluation. The metrics document defines $P$, the floors and the gate. Open choices are decisions D4–D8.
 
 **Mackey-Glass (cheapest; first).**
-- Series: $\tau_{\mathrm{MG}} = 17$, $a = 0.2$, $b = 0.1$, exponent 10, integrated with RK4. Reuse the generator of `summer-GRA-research/code/faulty_mackey_glass_prediction/faulty_mackey_glass_experiment.c`, after fixing its delay interpolation if needed (it approximates the midpoint delay by a buffer offset); check it against a reference series in TK1.
-- One input channel; target $x_{n+h}$. Horizon, sampling step and train/test lengths: **D4** (proposed: h = 1 sample, sampling step 1, washout ≥ max(5L, 5000) steps, 10 000 training and 5 000 test steps).
-- Readout: ridge regression on post-reset $V$ with a bias column; λ chosen once per α on the fault-free validation split, then fixed.
+- Series: $\tau_{\mathrm{MG}} = 17$, $a = 0.2$, $b = 0.1$, exponent 10. Generated by `tasks/mackey_glass/mg.c`: fixed-step RK4 at step 0.01, with cubic Hermite interpolation for the delayed value at the midpoint. It starts from a constant pre-history drawn per seed from the task stream, $U[0.5, 1.3]$, and discards the first 1000 time units (DEBT TD5, provisional). TK1a checks it against a `scipy` method-of-steps reference: within $1.2\times10^{-10}$ over the first 1000 time units, with self-convergence order 2.93. The series is chaotic, so agreement with any reference holds only over a bounded time (TD13). The summer-project generator (`summer-GRA-research/code/faulty_mackey_glass_prediction/`) was reviewed and not reused: it read the delayed value at the wrong time points and used other parameters (`RESULTS.md`, TK1).
+- One input channel, $u_n = \tanh(x_n - 1)$ (Jaeger 2001, §6.1; the standard shift for this benchmark, Wringe et al. 2025, eq. 13), so the input carries no large DC component that would act as a per-neuron bias. Target $x_{n+6}$, untransformed. The 6-step horizon is the usual one for direct prediction of this series [citation to verify]. The reservoir-computing benchmark's 84-step free run (Jaeger 2001, §6.3.1) needs output feedback and is not used. Sampling step 1; washout $\max(5L, 5000)$ steps, 5120 at L = 1024 (at least the reservoir's memory, Wringe et al. §9.2); 20 000 training steps (decided by the user on 2026-12-22, doubled from 10 000: the operating point is measured over the training window, so this doubles the spikes behind each γ estimate and lets OP3 use batches of about L) and 5 000 test steps (**D4**; washout and test lengths still proposed).
+- Readout: ridge regression on post-reset $V$ with a bias column (D11). The input is not a readout feature (user, 2026-12-17). It is solved by SVD with a rounding-noise cutoff (TD7). λ is fixed once per calibrated configuration. On each calibration seed, the 80/20 split of the training window gives a validation NRMSE for each λ on the grid $10^{-14}$ to $10^{2}$, in factors of 10. The λ that minimizes the mean squared validation NRMSE over the 10 calibration seeds is then used for every seed and every fault level (`tasks/mackey_glass/mg_pick_lambda.py`; TD6; Section 5.2, Stage 2).
 
 **N-MNIST.**
 - Input: 34 × 34 × 2 polarity channels = 2312 inputs, events binned in time. Bin width and spatial downsampling: **D5** (proposed: 5 ms bins, about 60 steps per sample; 2 × 2 spatial pooling to 578 inputs to keep the input product cheaper than the neuron update).
@@ -250,7 +579,7 @@ Cost per reservoir step is $N \cdot \min(n, L) \cdot t_{\mathrm{MAC}}$ plus the 
 
 | Task | Steps per (α, seed): train + 9 evaluations | × 10 α × 400 seeds | Wall time, measured rates |
 |---|---|---|---|
-| Mackey-Glass, L = 1024 | ≈ 1.2×10⁴ + 9 × 1×10⁴ ≈ 1×10⁵ | 4×10⁸ | ≈ 8 h |
+| Mackey-Glass, L = 1024 (training window 20 000) | ≈ 2.5×10⁴ + 9 × 1×10⁴ ≈ 1.2×10⁵ | 5×10⁸ | ≈ 9 h |
 | N-MNIST (10k train, 2k test, 60 steps; history ≤ 60) | 6×10⁵ + 9 × 1.2×10⁵ ≈ 1.7×10⁶ | 7×10⁹ | ≈ 15 h |
 | Cart-pole (100 episodes, ≤ 500 env steps × 5), L = 1024 | training (DAgger) ≈ 10⁶ + 9 × 2.5×10⁵ ≈ 3×10⁶ | 1.3×10¹⁰ | **≈ 260 h (11 days): not feasible** |
 | Cart-pole at L = 256 | same | same | ≈ 70 h |
@@ -296,7 +625,7 @@ RS1 (should) checks that the H1 verdict on Mackey-Glass does not depend on the s
 - **H5 (single-neuron reference).** A standalone FLIF_GL neuron driven by $I_n = \mu + \sigma\xi_n$ matches `linearization_supplement_sim` (α = 0.5, L = 64, μ = 0.22, σ = 0.1: rate 0.0936, γ = 0.175; Appendix A). Bitwise if the generator is reused, otherwise within 3%.
 - **H6 (scalar step response).** A linear neuron with constant input 1 settles at $G_{\mathrm{DC}}$ and reproduces $T_{1\%}$ of Appendix A exactly. (Done as T3 on 2026-12-01; keep as a file.)
 - **T4 (linear reservoir vs numpy `eq:linfor`).** Needs A2. Random gains and offsets, i.i.d. input; max relative difference ≤ 10⁻¹⁰ over 10⁴ steps. **Passed 2026-12-15** (≤ 5.3e-15, including N = 400, L = 1024 and a faulted case; `RESULTS.md`).
-- **TK1 (Mackey-Glass pipeline).** The series matches a reference integration (`scipy` DDE solver or a fine-step RK4) to 10⁻⁶; the constant prediction $\bar y$ gives NRMSE exactly 1; ridge readout on a fault-free α = 1 reservoir beats NRMSE 0.1 (sanity, not the gate).
+- **TK1 (Mackey-Glass pipeline).** The series matches a reference integration (`scipy` DDE solver or a fine-step RK4) to 10⁻⁶; the constant prediction $\bar y$ gives NRMSE exactly 1; ridge readout on the calibrated fault-free α = 1 reservoir passes the Mackey-Glass gate set at G2 (Section 5.2; DEBT TD3).
 - **TK2 (N-MNIST pipeline).** Sample and event counts match the dataset's published totals; class shares of the test subset are reported; a fault-free α = 1 reservoir beats 80% (sanity).
 - **TK3 (cart-pole pipeline).** C port vs Gymnasium CartPole-v1: identical termination step and states within 10⁻¹² over 10 000 random-action steps from 20 seeds. The expert controller reaches 500 on all 100 evaluation episodes. Random policy return is reported.
 - **FP1 (fault protocol).** Nested sets ($\mathcal{S}(f) \subset \mathcal{S}(f')$); the same $\pi_s$ for every α and task; faults persist across reset; failed neurons read 0; the harness's reservoir hash matches between two runs of the same (config, seed), and differs when the seed changes.
@@ -312,10 +641,12 @@ These use `FLIF_GL_LINEAR` reservoirs, where the theory is exact, so they test t
 
 ### Phase 2: operating point (must)
 
-- **OP1 (calibration).** Section 5.2, per (task, α). Output: one config per combination, with the achieved activity and $g\,G_{\mathrm{DC}}$.
+- **OP1 (calibration).** Method D, Section 5.2, per (task, α); the implementation's Stages 0–4 with fallbacks F1–F9. Pass for an order: on every calibration seed, $\bar r$, *s* and G lie within the reference's bands, and OP3 passes; WO1 passes at the orders it is run at. The bands are proposed (D1d). Output: one config per combination, with the reference's targets, the per-seed achieved values and any fallback used.
+- **OP1c (should).** Stage 5 of Section 5.2: each order's own best validation error, reported next to its matched one; never used in the sweeps.
 - **OP2 (operating point).** Section 5.6, per (task, α), on the D10 seed subset. Checks:
   - mean input $\bar I_j = \sum_k W_{jk} r_k + (W^{\mathrm{in}}\bar u)_j$ to 10⁻⁶ relative after edge terms (needs A2);
   - γ by replay at h, h/2 and 2h agree within 10% for ≥ 80% of active neurons (proposed); report the scatter.
+- **WO1 (must).** Washout convergence at the reference and at two matched orders; Section 5.2, Stage 2 step 5 and Stage 4.
 - **OP3 (stationarity).** Mackey-Glass and cart-pole: each neuron's rate in the two halves of the measurement window agree within 3 batch-means standard errors for ≥ 90% of neurons. N-MNIST: report only.
 
 ### Phase 3: gate and pre-registration (must; target 2027-01-01)
@@ -402,12 +733,14 @@ Decided:
 | ID | Decision | Outcome |
 |---|---|---|
 | D1 | Calibration across α | (b) matched operating point (user, 2026-12-15); Section 5.2 |
+| D1a | $g\,G_{\mathrm{DC}}$ target, and the activity rule (DEBT TD20) | Method D (user, 2026-12-22): the α = 1 task optimum's G, mean rate and silent fraction, matched at every α; Section 5.2 |
+| D2 | History length L | 1024 (user, 2026-12-22); matches the FPGA buffer and D14. Section 5.1. For cart-pole, a shorter L stays a last resort under D15 |
 
 Still open within D1:
 
 | ID | Decision | Proposed |
 |---|---|---|
-| D1a | $g\,G_{\mathrm{DC}}$ target | 0.8 (RB3 adds 0.6 and 0.95) |
+| D1d | Method D's parameters (Section 5.2) | tolerance 3σ of the reference's seeds, with floors of 5% (G), 2% ($\bar r$) and 0.005 (*s*); tie-break by lowest G within 5% of the best validation error; round cap 8; calibration seeds 10001–10010; which verdict of the mean-level switch is the pass criterion (both reported); RB3 targets $0.75\,\mu_G$ and $\min(1.25\,\mu_G, 0.95)$; Stage 1 and 5 search: Optuna TPE, ranges as in Section 5.2, 240 trials in batches of 20, sampler seed 20261222, edge rule 5% |
 | D1b | Calibrate per task or once for all tasks | per task (the operating point depends on the input statistics; N-MNIST's bursty input would sit far off a shared target) |
 | D1c | How to run the option (a) variant in RB3 | at this plan's baseline (dt = 1, L, $\tau_m$), with `spectral_radius` 0.9 and $b$ chosen per α for activity only; the summer bias fit does not transfer |
 
@@ -415,7 +748,6 @@ Open:
 
 | ID | Decision | Proposed |
 |---|---|---|
-| D2 | History length L | 1024 (cart-pole may need less; Section 5.7) |
 | D3 | N | 400 |
 | D7 | Cart-pole dynamics | C port validated against Gymnasium |
 | D9 | Cart-pole readout training | behavior cloning of an LQR expert, 3 DAgger rounds |
@@ -428,14 +760,14 @@ From the metrics document (`\decide{}` items, with this plan's proposals):
 
 | ID | Decision | Proposed |
 |---|---|---|
-| D4 | Mackey-Glass horizon, sampling, lengths | Section 5.3 |
+| D4 | Mackey-Glass horizon, sampling, lengths | Section 5.3; the washout length is checked by WO1 (Section 5.2, Stage 2 step 5), whose tolerance and window lengths are also proposed |
 | D5 | N-MNIST binning and downsampling | 5 ms bins, 2 × 2 pooling |
 | D6 | N-MNIST readout aggregation | spike counts in 4 windows |
 | D8 | Cart-pole encoding | 8 rectified inputs, 5 steps per action |
 | D11 | Readout state | post-reset $V$ for Mackey-Glass and cart-pole; spike counts for N-MNIST |
 | D12 | One-shot or iterated rescaling factor | one-shot (golden γ), with the re-measured $g$ reported |
 | — | When the fault occurs | before the run (Section 5.4) |
-| — | Gate thresholds for Mackey-Glass and N-MNIST | NRMSE ≤ 0.1; accuracy ≥ 0.90 — check against TK1/TK2 sanity numbers first |
+| — | Gate thresholds for Mackey-Glass and N-MNIST | Mackey-Glass: set by the user at gate G2 from α = 1 data only, before any fractional order is matched (Section 5.2; user, 2026-12-24; the earlier proposal ≤ 0.1 assumed a 1-step horizon); N-MNIST: accuracy ≥ 0.90 — check against TK2's sanity numbers first |
 | — | Non-overlap or paired CI as the H1 rule | keep non-overlap (pre-stated); report the paired CI |
 | — | $f_{\mathrm{ref}}$ for $M(\alpha)$ | average over the grid, weighted equally |
 | — | $R(f)$ cutoff | 0.1 |

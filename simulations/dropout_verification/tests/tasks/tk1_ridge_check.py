@@ -1,7 +1,8 @@
 """Readout check for TK1 (simulation_plan.md): hr_ridge (harness.c) against an
 independent formulation.
 
-hr_ridge centres X and Y and solves (Xc'Xc + lambda I) W = Xc'Yc, then
+hr_ridge centres X and Y and minimizes |Xc W - Yc|^2 + lambda |W|^2 (by SVD
+since 2026-12-17; normal equations before, DEBT.md TD7), then
 b = mean(Y) - mean(X) W. Here the same problem is solved with the augmented
 design A = [X 1] and penalty P = diag(lambda, ..., lambda, 0), i.e. the bias is
 an unpenalized column: (A'A + P) [W; b] = A'Y, by numpy's least squares on the

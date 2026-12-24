@@ -14,6 +14,10 @@
  *   FP1e  hash: two builds from the same (config, seed) have equal hashes;
  *         another seed gives a different hash; another alpha with the same
  *         seed gives the same W (reported: this is what pairs orders)
+ *   FP1i  pairing after calibration (DEBT.md TD8): another alpha with another
+ *         spectral_radius and input_strength, same seed, has W scaled by the
+ *         ratio of spectral radii, raw W_in bitwise equal, a different full
+ *         hash and an equal shape hash; another seed's shape hash differs
  *
  * The run-level part (the same pi_s for every alpha and for other task data;
  * different for another seed) is in run_fp1.sh, on mg_run's JSON.
@@ -136,6 +140,42 @@ int main(void)
     printf("FP1e hash: same (config, seed) equal, other seed different  %s;"
            " alpha 0.5 vs 1.0, same seed: %s W (reported)\n", e_ok ? "pass" : "FAIL",
            a.hash == e.hash ? "the same" : "a different");
+    /* FP1i (DEBT.md TD8): after OP1 each alpha has its own spectral_radius and
+     * input_strength. Same seed, alpha 1.0, spectral_radius 0.9 (vs 0.5) and
+     * input_strength 0.7 (vs 0.3): W must be the alpha-0.5 W times 0.9/0.5 up
+     * to rounding, with the same zero pattern; raw W_in bitwise equal; the
+     * full hash differs, the shape hash is equal; another seed's shape hash
+     * differs. */
+    hr_res k;
+    hr_config ccal = cfg(1.0);
+    ccal.spectral_radius = 0.9; ccal.input_strength = 0.7;
+    if (hr_build(&ccal, hr_stream(1, "weights"), &k)) return 1;
+    static double Wk[N * N], Wina[N], Wink[N];
+    spires_read_weights(a.r, W0);
+    spires_read_weights(k.r, Wk);
+    spires_read_input_weights(a.r, Wina, sizeof Wina);
+    spires_read_input_weights(k.r, Wink, sizeof Wink);
+    const double ratio = 0.9 / 0.5;
+    double dev = 0.0;
+    int zero_same = 1;
+    for (int m = 0; m < N * N; m++) {
+        if ((W0[m] == 0.0) != (Wk[m] == 0.0)) zero_same = 0;
+        else if (W0[m] != 0.0) {
+            double r = fabs(Wk[m] / (W0[m] * ratio) - 1.0);
+            if (r > dev) dev = r;
+        }
+    }
+    int win_same = !memcmp(Wina, Wink, sizeof Wina);
+    int i_ok = zero_same && dev <= 1e-12 && win_same && k.hash != a.hash && k.shape_hash == a.shape_hash
+               && d.shape_hash != a.shape_hash;
+    CHECK(i_ok, "FP1i pairing fingerprint (zeros %d, max ratio dev %.2e, W_in %d, hash differs %d,"
+          " shape equal %d, other seed shape differs %d)", zero_same, dev, win_same, k.hash != a.hash,
+          k.shape_hash == a.shape_hash, d.shape_hash != a.shape_hash);
+    printf("FP1i calibrated pairing: alpha 1.0 with spectral_radius 0.9 and input_strength 0.7 vs alpha 0.5"
+           " with 0.5 and 0.3, same seed: W = (0.9/0.5) W' (max relative deviation %.1e, same zeros),"
+           " raw W_in bitwise equal, full hash differs, shape hash equal; other seed's shape hash differs  %s\n",
+           dev, i_ok ? "pass" : "FAIL");
+    hr_destroy(&k);
     hr_destroy(&a); hr_destroy(&b); hr_destroy(&d); hr_destroy(&e);
 
     printf(fails ? "FP1 (harness): %d FAILURE(S)\n" : "FP1 (harness): all checks passed\n", fails);

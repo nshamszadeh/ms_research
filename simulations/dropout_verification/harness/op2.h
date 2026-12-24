@@ -19,7 +19,8 @@
  *   if slope(h/2) or slope(2h) differs from slope(h) by more than tol
  *   relative (flag 1; plan tol = 10%). gamma_j is slope(h) / G_DC either way.
  * Network:
- *   g0 = rho(W diag(gamma)) (LAPACK), reported with g0 * G_DC.
+ *   g0 = rho(W diag(gamma)) (LAPACK), reported with g0 * G_DC; also g0 under
+ *   the alternative gamma rules of DEBT TD9 (op2_result, below).
  *   Mean-input identity (plan, OP2 check): Ibar_j against
  *   sum_k W_jk r'_k + (W_in_eff ubar)_j, where r'_k is the rate over the window
  *   shifted back one step (the recurrent input on step n carries the spikes of
@@ -46,7 +47,17 @@ typedef struct {
     long replay_mismatch;      /* d = 0 replay vs logged spikes, neuron-steps */
     double g0;
     double mean_input_err, mean_input_err_unshifted;
+    /* DEBT TD9, reported only (g0 above keeps the current rule): g0 with
+     * gamma_j taken as the median of the three slopes / G_DC, as slope(2h) / G_DC,
+     * with flagged neurons' gamma set to 0, and with never-firing neurons'
+     * gamma set to 0 (slope(h) otherwise); and the fraction of active neurons
+     * whose step sizes agree at tolerances OP2_NTOL_ALT. */
+    double g0_median, g0_2h, g0_flag_zero, g0_silent_zero;
+    double frac_ok_alt[3];
 } op2_result;
+
+#define OP2_NTOL_ALT 3
+extern const double OP2_TOL_ALT[OP2_NTOL_ALT];   /* 0.2, 0.3, 0.5 */
 
 /* W: N x N row-major (W[i*N+j] from j to i); Win_eff: N x nin, already
  * multiplied by input_strength; Ilog, S: steps x N; U: steps x nin. n0 >= 1.

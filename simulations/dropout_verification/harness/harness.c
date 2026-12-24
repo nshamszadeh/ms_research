@@ -26,6 +26,15 @@
 #ifndef HR_CFLAGS
 #define HR_CFLAGS "unknown"
 #endif
+#ifndef HR_SPIRES_DIFF
+#define HR_SPIRES_DIFF "unknown"
+#endif
+#ifndef HR_SPIRES_LIB_SHA
+#define HR_SPIRES_LIB_SHA "unknown"
+#endif
+#ifndef HR_SRC_SHA
+#define HR_SRC_SHA "unknown"
+#endif
 
 /* ---------- random streams ---------- */
 
@@ -224,6 +233,12 @@ int hr_build(const hr_config *c, uint64_t weight_seed, hr_res *h)
         goto fail;
     h->hash = hr_fnv(hr_fnv(HR_FNV0, W, sizeof(double) * c->N * c->N), Win,
                      sizeof(double) * c->N * c->num_inputs);
+    h->shape_hash = HR_FNV0;
+    for (size_t m = 0; m < c->N * c->N; m++) {
+        const signed char sg = (signed char)((W[m] > 0) - (W[m] < 0));
+        h->shape_hash = hr_fnv(h->shape_hash, &sg, 1);
+    }
+    h->shape_hash = hr_fnv(h->shape_hash, Win, sizeof(double) * c->N * c->num_inputs);
     h->N = c->N;
     h->num_inputs = c->num_inputs;
     free(W);
@@ -274,15 +289,26 @@ int hr_fault_upto(hr_res *h, const uint32_t *perm, size_t k)
 
 /* ---------- readout ---------- */
 
-int hr_ridge(const double *X, size_t T, size_t F, const double *Y, size_t K,
-             double lambda, double *W, double *b)
+/* By SVD of the centred features, Xc = U diag(s) V' (thin, r = min(T, F)):
+ * W = V diag(s / (s^2 + lambda)) U' Yc. Unlike the normal equations
+ * (Xc'Xc + lambda I) W = Xc'Yc, this does not square the condition number of
+ * Xc; with the normal equations, Cholesky refused lambda <= 1e-12 and lost
+ * accuracy up to 1e-9 on the linear control's nearly low-rank features
+ * (DEBT.md TD7, RESULTS.md). One SVD serves every lambda. */
+int hr_ridge_path(const double *X, size_t T, size_t F, const double *Y, size_t K,
+                  const double *lambdas, size_t nl, double *W, double *b)
 {
-    if (T < 2 || !(lambda >= 0)) return -1;
+    if (T < 2 || F < 1 || K < 1 || nl < 1) return -1;
+    for (size_t l = 0; l < nl; l++)
+        if (!(lambdas[l] >= 0) || !isfinite(lambdas[l])) return -1;
+    const size_t r = T < F ? T : F;
     double *mx = calloc(F, sizeof(double)), *my = calloc(K, sizeof(double));
     double *Xc = malloc(sizeof(double) * T * F), *Yc = malloc(sizeof(double) * T * K);
-    double *G = malloc(sizeof(double) * F * F);
+    double *s = malloc(sizeof(double) * r), *U = malloc(sizeof(double) * T * r);
+    double *Vt = malloc(sizeof(double) * r * F), *UtY = malloc(sizeof(double) * r * K);
+    double *D = malloc(sizeof(double) * r * K);
     int rc = -1;
-    if (!mx || !my || !Xc || !Yc || !G) goto out;
+    if (!mx || !my || !Xc || !Yc || !s || !U || !Vt || !UtY || !D) goto out;
     for (size_t t = 0; t < T; t++) {
         for (size_t j = 0; j < F; j++) mx[j] += X[t * F + j];
         for (size_t k = 0; k < K; k++) my[k] += Y[t * K + k];
@@ -293,23 +319,47 @@ int hr_ridge(const double *X, size_t T, size_t F, const double *Y, size_t K,
         for (size_t j = 0; j < F; j++) Xc[t * F + j] = X[t * F + j] - mx[j];
         for (size_t k = 0; k < K; k++) Yc[t * K + k] = Y[t * K + k] - my[k];
     }
-    /* G = Xc' Xc + lambda I (upper triangle), W = Xc' Yc */
-    cblas_dsyrk(CblasRowMajor, CblasUpper, CblasTrans, (int)F, (int)T, 1.0, Xc, (int)F, 0.0, G, (int)F);
-    for (size_t j = 0; j < F; j++) G[j * F + j] += lambda;
-    cblas_dgemm(CblasRowMajor, CblasTrans, CblasNoTrans, (int)F, (int)K, (int)T, 1.0, Xc, (int)F,
-                Yc, (int)K, 0.0, W, (int)K);
-    /* Columns of X that are identically zero (failed or silent neurons) make G
-     * singular at lambda = 0; dposv then reports it. */
-    if (LAPACKE_dposv(LAPACK_ROW_MAJOR, 'U', (int)F, (int)K, G, (int)F, W, (int)K) != 0) goto out;
-    for (size_t k = 0; k < K; k++) {
-        double s = my[k];
-        for (size_t j = 0; j < F; j++) s -= mx[j] * W[j * K + k];
-        b[k] = s;
+    if (LAPACKE_dgesdd(LAPACK_ROW_MAJOR, 'S', (lapack_int)T, (lapack_int)F, Xc, (lapack_int)F, s, U,
+                       (lapack_int)r, Vt, (lapack_int)F) != 0)
+        goto out;
+    /* UtY = U' Yc */
+    cblas_dgemm(CblasRowMajor, CblasTrans, CblasNoTrans, (int)r, (int)K, (int)T, 1.0, U, (int)r,
+                Yc, (int)K, 0.0, UtY, (int)K);
+    /* Singular values below max(T, F) eps s_max are rounding noise (numpy's
+     * pinv and matrix_rank rule) and count as zero, for every lambda: the
+     * exact ridge solution gives a truly null direction weight 0, whereas
+     * s / (s^2 + lambda) ~ s / lambda on a noise value s is not small at tiny
+     * lambda. Such directions come from all-zero columns (silent or failed
+     * neurons) and nearly low-rank features; spurious weight on them is
+     * invisible fault-free but acts when faults wake a silent neuron.
+     * At lambda = 0 this gives the minimum-norm least-squares solution. */
+    const double cut = (double)(T > F ? T : F) * 2.220446049250313e-16 * s[0];
+    for (size_t l = 0; l < nl; l++) {
+        const double lam = lambdas[l];
+        double *Wl = W + l * F * K, *bl = b + l * K;
+        for (size_t i = 0; i < r; i++) {
+            const double di = !(s[i] > cut) ? 0.0 : lam > 0 ? s[i] / (s[i] * s[i] + lam) : 1.0 / s[i];
+            for (size_t k = 0; k < K; k++) D[i * K + k] = di * UtY[i * K + k];
+        }
+        /* W = V D = Vt' D */
+        cblas_dgemm(CblasRowMajor, CblasTrans, CblasNoTrans, (int)F, (int)K, (int)r, 1.0, Vt, (int)F,
+                    D, (int)K, 0.0, Wl, (int)K);
+        for (size_t k = 0; k < K; k++) {
+            double v = my[k];
+            for (size_t j = 0; j < F; j++) v -= mx[j] * Wl[j * K + k];
+            bl[k] = v;
+        }
     }
     rc = 0;
 out:
-    free(mx); free(my); free(Xc); free(Yc); free(G);
+    free(mx); free(my); free(Xc); free(Yc); free(s); free(U); free(Vt); free(UtY); free(D);
     return rc;
+}
+
+int hr_ridge(const double *X, size_t T, size_t F, const double *Y, size_t K,
+             double lambda, double *W, double *b)
+{
+    return hr_ridge_path(X, T, F, Y, K, &lambda, 1, W, b);
 }
 
 void hr_predict(const double *X, size_t T, size_t F, const double *W, const double *b,
@@ -368,8 +418,11 @@ void hr_json_meta(FILE *f)
     fprintf(f, ", \"cpu\": ");
     json_str(f, cpu);
     fprintf(f, ", \"utc\": \"%s\", \"spires_commit\": \"%s\", \"spires_dirty\": \"%s\","
-               " \"ms_research_commit\": \"%s\", \"ms_research_dirty\": \"%s\", \"cflags\": ",
-            when, HR_SPIRES_COMMIT, HR_SPIRES_DIRTY, HR_MSR_COMMIT, HR_MSR_DIRTY);
+               " \"spires_diff_sha\": \"%s\", \"spires_lib_sha\": \"%s\","
+               " \"ms_research_commit\": \"%s\", \"ms_research_dirty\": \"%s\", \"src_sha\": \"%s\","
+               " \"cflags\": ",
+            when, HR_SPIRES_COMMIT, HR_SPIRES_DIRTY, HR_SPIRES_DIFF, HR_SPIRES_LIB_SHA,
+            HR_MSR_COMMIT, HR_MSR_DIRTY, HR_SRC_SHA);
     json_str(f, HR_CFLAGS);
     fprintf(f, ", \"OMP_NUM_THREADS\": ");
     json_str(f, omp ? omp : "unset");

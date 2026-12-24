@@ -4,7 +4,11 @@
 #   TK1b  NRMSE of the constant prediction ybar is exactly 1 (tk1_unit)
 #   ridge harness readout vs an independent formulation (tk1_ridge_check.py)
 #   TK1c  fault-free alpha = 1 reservoir, plan readout: NRMSE < 0.1 (sanity);
-#         plus two reported-only variants and a determinism check
+#         plus two reported-only variants and a determinism check. The 0.1
+#         was set for a 1-step horizon; since 2026-12-17 the task defaults
+#         are horizon 6 and input tanh(x - 1), so the threshold must be
+#         restated after OP1 (DEBT.md TD3, TD5). The runs must report those
+#         defaults (checked).
 #
 # Usage, from this folder:  ./run_tk1.sh [outdir]     (about 1 minute)
 set -uo pipefail
@@ -45,7 +49,9 @@ print(f"TK1c determinism (same config and seed twice): {'identical' if same else
 print(f"report, readout + input u_n: {line('states_input')}")
 print(f"report, linear reservoir control: {line('linear')}")
 print(f"constant prediction NRMSE in the run: {s['nrmse_constant_prediction']!r}")
-sys.exit(0 if ok and same else 1)
+dflt = all(d[k]["mg"]["input_encoding"] == "tanh(x-1)" and d[k]["lengths"]["horizon"] == 6 for k in d)
+print(f"task defaults in every run (input tanh(x-1), horizon 6): {'yes' if dflt else 'NO'}")
+sys.exit(0 if ok and same and dflt else 1)
 EOF
 echo
 [ $fails -eq 0 ] && echo "TK1: all checks passed" || echo "TK1: $fails part(s) FAILED"

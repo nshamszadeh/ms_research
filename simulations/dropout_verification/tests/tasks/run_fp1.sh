@@ -5,6 +5,9 @@
 #     FP1f  the same pi_s (dropped order and fault stream) and the same W for
 #           alpha 0.5 and 1.0 and for other task data, at seed 1 (paired design)
 #     FP1g  seed 2 has a different pi_s, W and task stream
+#     FP1i  a calibrated-style config (alpha 1.0, other spectral_radius and
+#           input_strength) at seed 1: same pi_s and shape hash, different
+#           full hash; seed 2's shape hash differs (DEBT.md TD8)
 #     FP1h  k = round(f N) at every level; NRMSE finite at every level
 #
 # Usage, from this folder:  ./run_fp1.sh [outdir]     (about 10 s)
@@ -24,11 +27,12 @@ fails=0
 "$B/mg_run" fp1_a10.cfg 1 "$OUT/a10_s1.json" &
 "$B/mg_run" fp1_task.cfg 1 "$OUT/task_s1.json" &
 "$B/mg_run" fp1_a05.cfg 2 "$OUT/a05_s2.json" &
+"$B/mg_run" fp1_a10_cal.cfg 1 "$OUT/cal_s1.json" &
 wait
 "$PY" - "$OUT" <<'EOF' || fails=$((fails+1))
 import json, math, sys
 o = sys.argv[1]
-r = {k: json.load(open(f"{o}/{k}.json")) for k in ("a05_s1", "a10_s1", "task_s1", "a05_s2")}
+r = {k: json.load(open(f"{o}/{k}.json")) for k in ("a05_s1", "a10_s1", "task_s1", "a05_s2", "cal_s1")}
 bad = 0
 def check(ok, msg):
     global bad
@@ -44,6 +48,14 @@ check(r["task_s1"]["mg"]["x_hist"] != base["mg"]["x_hist"], "FP1f task data real
 s2 = r["a05_s2"]
 check(s2["dropped_order"] != base["dropped_order"] and s2["reservoir_hash"] != base["reservoir_hash"]
       and s2["streams"]["task"] != base["streams"]["task"], "FP1g seed 2: different dropped order, W and task stream")
+cal = r["cal_s1"]
+check(cal["dropped_order"] == base["dropped_order"] and cal["streams"]["fault"] == base["streams"]["fault"]
+      and cal["reservoir_shape_hash"] == base["reservoir_shape_hash"]
+      and cal["reservoir_hash"] != base["reservoir_hash"]
+      and r["a10_s1"]["reservoir_shape_hash"] == base["reservoir_shape_hash"]
+      and s2["reservoir_shape_hash"] != base["reservoir_shape_hash"],
+      "FP1i calibrated-style config, seed 1: same dropped order and shape hash, different full hash;"
+      " seed 2's shape hash differs")
 for k, x in r.items():
     ks = [e["k"] for e in x["results"]]
     want = [round(e["f"] * x["reservoir"]["N"]) for e in x["results"]]

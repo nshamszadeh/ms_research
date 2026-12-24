@@ -1,6 +1,7 @@
 /* Mackey-Glass task setup; see mg_task.h. */
 #include "mg_task.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,8 +30,12 @@ int mg_task_read(hr_kv *kv, const hr_config *c, mg_task *t)
     t->wash = (size_t)hr_kv_num(kv, "washout", (double)def_wash);
     t->Ttr = (size_t)hr_kv_num(kv, "train", 10000);
     t->Tte = (size_t)hr_kv_num(kv, "test", 5000);
-    t->hz = (size_t)hr_kv_num(kv, "horizon", 1);
+    t->hz = (size_t)hr_kv_num(kv, "horizon", 6);
     t->lam_s = hr_kv_str(kv, "lambda", "auto");
+    const char *enc = hr_kv_str(kv, "input_encoding", "tanh_shift");
+    if (!strcmp(enc, "tanh_shift")) t->enc_tanh = 1;
+    else if (!strcmp(enc, "raw")) t->enc_tanh = 0;
+    else { fprintf(stderr, "input_encoding: tanh_shift or raw\n"); return -1; }
     /* Opt-in, not used in the experiments (user decision 2026-12-17: the
      * plan's readout, states only). */
     t->with_u = (int)hr_kv_num(kv, "readout_input", 0) != 0;
@@ -58,14 +63,16 @@ int mg_task_series(mg_task *t, uint64_t task_seed)
     t->x_hist = t->x_lo + (t->x_hi - t->x_lo) * hr_unif(&tg);
     t->len = t->wash + t->Ttr + t->wash + t->Tte + t->hz;
     t->x = malloc(sizeof(double) * t->len);
+    t->u = malloc(sizeof(double) * t->len);
     const mg_params mp = MG_STANDARD;
-    if (!t->x || mg_generate(&mp, t->x_hist, t->mg_h, t->discard, t->len, t->x)) {
+    if (!t->x || !t->u || mg_generate(&mp, t->x_hist, t->mg_h, t->discard, t->len, t->x)) {
         fprintf(stderr, "series failed\n");
         return -1;
     }
-    t->u_tr = t->x;
+    for (size_t n = 0; n < t->len; n++) t->u[n] = t->enc_tanh ? tanh(t->x[n] - 1.0) : t->x[n];
+    t->u_tr = t->u;
     t->y_tr = t->x + t->wash + t->hz;
-    t->u_te = t->x + t->wash + t->Ttr;
+    t->u_te = t->u + t->wash + t->Ttr;
     t->y_te = t->x + t->wash + t->Ttr + t->wash + t->hz;
     return 0;
 }
@@ -73,13 +80,40 @@ int mg_task_series(mg_task *t, uint64_t task_seed)
 void mg_task_free(mg_task *t)
 {
     free(t->x);
+    free(t->u);
     t->x = NULL;
+    t->u = NULL;
+}
+
+int mg_run_segment(hr_res *h, const double *u, size_t wash, size_t T, double *X, size_t F,
+                   double *counts)
+{
+    double *s = counts ? malloc(sizeof(double) * h->N) : NULL;
+    if (counts && !s) return -1;
+    int rc = -1;
+    if (spires_reservoir_reset(h->r) != SPIRES_OK) goto out;
+    for (size_t n = 0; n < wash; n++)
+        if (hr_step(h, &u[n])) goto out;
+    for (size_t n = 0; n < T; n++) {
+        if (hr_step(h, &u[wash + n])) goto out;
+        if (spires_read_reservoir_state(h->r, &X[n * F]) != SPIRES_OK) goto out;
+        if (F > h->N) X[n * F + h->N] = u[wash + n];
+        if (counts) {
+            if (spires_read_spike_state(h->r, s) != SPIRES_OK) goto out;
+            for (size_t j = 0; j < h->N; j++) counts[j] += s[j];
+        }
+    }
+    rc = 0;
+out:
+    free(s);
+    return rc;
 }
 
 void mg_task_json(FILE *f, const mg_task *t)
 {
     fprintf(f, "\"mg\": {\"a\": 0.2, \"b\": 0.1, \"tau\": 17, \"p\": 10, \"h\": %g, \"discard\": %zu,"
-               " \"x_hist\": %.17g},\n", t->mg_h, t->discard, t->x_hist);
+               " \"x_hist\": %.17g, \"input_encoding\": \"%s\"},\n", t->mg_h, t->discard, t->x_hist,
+            t->enc_tanh ? "tanh(x-1)" : "raw");
     fprintf(f, "  \"lengths\": {\"washout\": %zu, \"train\": %zu, \"test\": %zu, \"horizon\": %zu}",
             t->wash, t->Ttr, t->Tte, t->hz);
 }

@@ -1,6 +1,6 @@
 /* Simulation harness for the dropout experiments (simulation_plan.md §5, §7).
  *
- * Rules it enforces (plan §3.3 and HANDOFF.md):
+ * Rules it enforces (plan §3.3 and handoffs/HANDOFF_general_simulations.md):
  *   - every run builds a fresh reservoir from (config, seed) and destroys it at
  *     the end; it hashes W and W_in right after construction (pitfall 11);
  *   - V_rest = 0 and dt = 1 always; neither is a config key (§5.1, §5.8);
@@ -48,7 +48,11 @@ typedef struct {
  * stderr). Duplicate keys are an error. */
 int hr_kv_load(const char *path, hr_kv *kv);
 /* Lookups mark the key used. Missing key: the default (or, for *_req, an
- * error message and -1). */
+ * error message and -1). A value that is not a finite number: hr_kv_num_req
+ * returns -1, but hr_kv_num prints a message and calls exit(2), so that its
+ * callers can use the value directly. Every harness program is a command-line
+ * tool for which exit status 2 means "bad config"; don't call hr_kv_num from
+ * code that must survive a bad config. */
 const char *hr_kv_str(hr_kv *kv, const char *key, const char *def);
 double      hr_kv_num(hr_kv *kv, const char *key, double def);
 int         hr_kv_num_req(hr_kv *kv, const char *key, double *out);
@@ -87,6 +91,13 @@ typedef struct {
     double *params;              /* owned; SPIRES keeps this pointer (B10) */
     size_t N, num_inputs;
     uint64_t hash;               /* FNV-1a of W then raw W_in, at construction */
+    /* Pairing fingerprint (DEBT.md TD8): FNV-1a of the sign (-1, 0, +1) of
+     * every W entry, then of raw W_in. SPIRES draws W0 from the weight seed,
+     * stores W = (spectral_radius / rho(W0)) W0 and keeps W_in raw (it applies
+     * input_strength at each step), so this is the same for every alpha and
+     * every calibrated spectral_radius and input_strength of one seed, while
+     * `hash` differs once spectral_radius does. */
+    uint64_t shape_hash;
     size_t n_failed;             /* faults applied so far, from the permutation */
     double *zero;                /* zero input vector (B1) */
 } hr_res;
@@ -109,10 +120,16 @@ int hr_fault_upto(hr_res *h, const uint32_t *perm, size_t k);
 /* ---------- readout ---------- */
 
 /* Ridge regression with an unpenalized bias: centres the T x F features X and
- * the T x K targets Y (row-major), solves (Xc'Xc + lambda I) W = Xc'Yc and sets
- * b = mean(Y) - mean(X) W. W is F x K, row-major. Returns 0 or -1. */
+ * the T x K targets Y (row-major), solves min |Xc W - Yc|^2 + lambda |W|^2 and
+ * sets b = mean(Y) - mean(X) W. W is F x K, row-major. Solved by SVD of Xc,
+ * not the normal equations (DEBT.md TD7). lambda = 0 gives the minimum-norm
+ * least-squares solution. Returns 0 or -1. */
 int hr_ridge(const double *X, size_t T, size_t F, const double *Y, size_t K,
              double lambda, double *W, double *b);
+/* The same for nl values of lambda from one SVD: W is nl x F x K and b is
+ * nl x K, solution l at W + l F K and b + l K. */
+int hr_ridge_path(const double *X, size_t T, size_t F, const double *Y, size_t K,
+                  const double *lambdas, size_t nl, double *W, double *b);
 /* out (T x K) = X W + b */
 void hr_predict(const double *X, size_t T, size_t F, const double *W, const double *b,
                 size_t K, double *out);
@@ -122,9 +139,11 @@ double hr_nrmse(const double *pred, const double *y, size_t T);
 
 /* ---------- run metadata ---------- */
 
-/* Writes "meta": {...} (no trailing comma): host, CPU, UTC time, git commits
- * and dirty flags of SPIRES and ms_research and the compiler flags (from the
- * Makefile), and the thread environment. */
+/* Writes "meta": {...} (no trailing comma): host, CPU, UTC time, the build's
+ * provenance from the Makefile (git commits and dirty flags of SPIRES and of
+ * this folder's code, hashes of the SPIRES diff, of libspires.a and of the
+ * binary's sources, compiler flags; see the Makefile header) and the thread
+ * environment. */
 void hr_json_meta(FILE *f);
 double hr_wall(void);   /* seconds, monotonic */
 

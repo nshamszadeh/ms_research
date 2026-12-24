@@ -7,6 +7,19 @@
 #include <string.h>
 #include "neuron.h"   /* SPIRES internal: init_neuron, update_neuron (needs -I$(SPIRES)/src) */
 
+const double OP2_TOL_ALT[OP2_NTOL_ALT] = {0.2, 0.3, 0.5};
+
+static double med3(double a, double b, double c)
+{
+    return fmax(fmin(a, b), fmin(fmax(a, b), c));
+}
+
+static int agrees(const double *sl, double tol)
+{
+    return sl[1] != 0.0 && fabs(sl[0] - sl[1]) <= tol * fabs(sl[1])
+           && fabs(sl[2] - sl[1]) <= tol * fabs(sl[1]);
+}
+
 #define NSHIFT 7
 /* Shifts in units of h: 0, -1/2, +1/2, -1, +1, -2, +2 */
 static const double SHIFT[NSHIFT] = {0.0, -0.5, 0.5, -1.0, 1.0, -2.0, 2.0};
@@ -135,6 +148,29 @@ int op2_measure(const hr_config *c, const double *W, const double *Win_eff,
         r->g0 = op2_gain_radius(W, r->gamma, N);
         if (r->g0 < 0) rc = -1;
     }
+    if (rc == 0) {
+        /* DEBT TD9 alternatives, reported only */
+        double *ga = malloc(sizeof(double) * N);
+        double *out[4] = {&r->g0_median, &r->g0_2h, &r->g0_flag_zero, &r->g0_silent_zero};
+        if (!ga) rc = -1;
+        for (int v = 0; v < 4 && rc == 0; v++) {
+            for (size_t j = 0; j < N; j++) {
+                const double *sl = &r->slope[3 * j];
+                ga[j] = v == 0 ? med3(sl[0], sl[1], sl[2]) / r->G_DC
+                      : v == 1 ? sl[2] / r->G_DC
+                      : v == 2 ? (r->flag[j] ? 0.0 : r->gamma[j])
+                      :          (r->active[j] ? r->gamma[j] : 0.0);
+            }
+            *out[v] = op2_gain_radius(W, ga, N);
+            if (*out[v] < 0) rc = -1;
+        }
+        free(ga);
+        for (int t = 0; t < OP2_NTOL_ALT; t++) {
+            size_t ok = 0;
+            for (size_t j = 0; j < N; j++) ok += r->active[j] && agrees(&r->slope[3 * j], OP2_TOL_ALT[t]);
+            r->frac_ok_alt[t] = r->n_active ? (double)ok / r->n_active : 0.0;
+        }
+    }
     free(Ij); free(rprev); free(ubar);
     if (rc) op2_free(r);
     return rc;
@@ -167,6 +203,12 @@ void op2_json(FILE *f, const op2_result *r, int arrays)
             (double)silent / r->N, r->n_active, r->tol, r->n_flag1, r->n_flag2,
             r->n_active ? 1.0 - (double)flagged / r->n_active : 0.0, r->replay_mismatch,
             r->mean_input_err, r->mean_input_err_unshifted);
+    fprintf(f, ", \"td9_variants\": {\"g0_GDC_median\": %.10g, \"g0_GDC_slope_2h\": %.10g,"
+               " \"g0_GDC_flagged_zero\": %.10g, \"g0_GDC_silent_zero\": %.10g, \"frac_active_gamma_ok_at_tol\": {",
+            r->g0_median * r->G_DC, r->g0_2h * r->G_DC, r->g0_flag_zero * r->G_DC, r->g0_silent_zero * r->G_DC);
+    for (int t = 0; t < OP2_NTOL_ALT; t++)
+        fprintf(f, "%s\"%g\": %.4f", t ? ", " : "", OP2_TOL_ALT[t], r->frac_ok_alt[t]);
+    fprintf(f, "}}");
     if (arrays) {
         arr(f, "rate", r->rate, r->N, 1);
         arr(f, "I_mean", r->I_mean, r->N, 1);

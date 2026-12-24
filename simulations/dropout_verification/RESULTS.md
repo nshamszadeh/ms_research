@@ -6,6 +6,367 @@ SPIRES state for all entries below: `spires-rl-1.0` at `811d1a0` plus the linear
 
 ---
 
+## Mackey-Glass baselines at horizon 6 (2026-12-24)
+
+**Characterization, for the gate rule (DEBT TD3; user: "Yes, compute the memoryless predictor's error").** No reservoir. Four series from `tasks/mackey_glass/mg.c` (standard parameters, RK4 step 0.01, constant pre-history 0.6, 0.9, 1.2 and 0.75, first 1000 time units discarded, one sample per time unit), 200 000 samples each. Every predictor is fitted on the 0.6 series and scored on the other three. It is also scored on their 117 disjoint 5000-step windows, the task's test length. NRMSE is normalized by the target's std over the part scored. Code: `analysis/mg_baselines/` (`dump_series.c`, `mg_baselines.py`). Rebuilt from the saved files, the generator reproduced the first series byte for byte.
+
+| Predictor of x_{n+6} | NRMSE, out of sample (3 series) | 5000-step windows: min / median / max |
+|---|---|---|
+| Persistence, x_n | 0.8193 | 0.816 / 0.819 / 0.822 |
+| Linear in x_n | 0.7474 | 0.745 / 0.747 / 0.749 |
+| Polynomial in x_n, degree 3 / 9 / 25 | 0.7356 / 0.7333 / 0.7326 | 0.734 / 0.733 / 0.733 (medians) |
+| Binned mean of x_{n+6} given x_n, 50 / 100 / 200 bins (memoryless optimum) | 0.7319 / 0.7317 / 0.7318 | 0.730 / 0.732 / 0.734 (100 bins) |
+| Linear in the last k values, k = 2 / 4 / 8 / 17 / 34 (uses memory) | 0.370 / 0.198 / 0.136 / 0.117 / 0.110 | not computed |
+
+- The autocorrelation at lag 6 is ρ = 0.6643–0.6645 on all four series. Persistence matches √(2(1 − ρ)) = 0.8192 and the linear fit matches √(1 − ρ²) = 0.7473, as they must. The scratch value of 2026-12-17 (0.820) is confirmed.
+- **The best memoryless predictor is 0.732.** Binning settles at 50–200 bins, and 400 bins starts to overfit (0.7307 on the fitting series, 0.7322 out of sample). Polynomials approach it from above.
+- For comparison: the best α = 1 spiking probe (0.214, a test score, seed 1, λ = 0.01) and the linear-control reservoir (about 0.29) are both worse than a linear readout of the last 4 values of x (0.198).
+
+---
+
+## Candidate activity rules scored on the probe points (2026-12-21)
+
+**Characterization; draft rules, none decided (DEBT TD20; user: "draft the candidate rules and score them. Be sure to use cite your arguments").** No new simulation: the 33 saved OP2 files in `results/op1_probe_2026-12-18/` (32 distinct points; α = 1 seeds 1–3, α = 0.3 seeds 1–3) were rescored. Source: `analysis/score_activity_rules.py`. Its recomputed in-band fraction matches the stored `frac_in_band_0.02_0.15` exactly at every point. Literature quotes and pages are in DEBT TD20 (the three reading-round bullets). Below, "Brunel", "Roxin" and so on refer to those entries.
+
+### Two findings from the per-neuron data that the rules use
+
+Pooled over all 13,200 neurons of the 33 runs:
+
+| Rate (spikes/step) | Neurons | γ estimates agree (flag 0) | Median V̄ | V̄ ≥ V_th (mean-driven) |
+|---|---|---|---|---|
+| 0 (silent) | 577 | — | −0.91 | 0% |
+| (0, 0.002) | 415 | 1.7% | −0.16 | 0% |
+| 0.002–0.01 | 658 | 23–37% | 0.09 | 0% |
+| 0.01–0.02 | 945 | 54.5% | 0.29 | 0% |
+| 0.02–0.05 | 3203 | 75.7% | 0.64 | 2.6% |
+| 0.05–0.10 | 4293 | 93.9% | 1.11 | 69.4% |
+| 0.10–0.15 | 1975 | 97.3% | 1.67 | 99.0% |
+| 0.15–0.20 | 745 | 97.9% | 2.25 | 99.7% |
+| > 0.20 | 389 | 98–100% | 3.1–5.1 | 100% |
+
+- **A measured basis for the lower rate edge.** γ agreement (TD9's three-step-size test at the 10% tolerance) is 55% at 0.01–0.02, 76% at 0.02–0.05 and ≥ 94% above 0.05. Below 0.02, most neurons' γ, and so their contribution to g₀, can't be measured reliably. The theory document gives the same edge from the other side: its closed forms "fail for neurons near threshold" (Limitations, "Linearization"), and its "Threshold crossings" subsection says near-silent neurons can switch off or on under a fault.
+- **A cited basis for the upper rate edge.** V̄ = G_DC(Ī + b) is the mean drive in threshold units (theory, Eq. for V̄_j; V_th = 1). V̄ < V_th means the mean input is subthreshold and spikes come from fluctuations: the fluctuation-driven regime in which "highly irregular spiking activity occurs" (Roxin p. 16217; Brunel's AI state; Maass 2002 and 2007 also set their background current below threshold, though they don't say why). Above about 0.10 spikes per step almost every neuron here is mean-driven (99%). Roxin p. 16222 says the high-rate tail leaves "the fluctuation-driven regimen". By this criterion the edge would be nearer 0.10 than the plan's 0.15. V̄ is defined through G_DC(α), so the criterion means the same thing at every order.
+- **Our reservoirs are only partly fluctuation-driven.** 22–68% of all neurons are mean-driven at every point, and mean CV at α = 1 is 0.47–0.89 at `input_strength` ≤ 1.0 (previous entry), well below Brunel's "close to or higher than one" (p. 188). So a strict asynchronous-irregular test would reject most α = 1 points that meet the plan's rule. The next block explains why it can't be applied yet.
+
+### What can't be scored from stored data
+
+- **Irregularity:** the CV is inflated by the slowly varying shared input (handoff, open question 2) and at low α by intrinsic adaptation (Teka p. 3). A local measure (Shinomoto's LV; not read, not in Zotero) and per-neuron values are needed: a `regime.c` change and a rerun.
+- **Asynchrony:** raw correlation includes the input-locked part. At 10-step bins it is 0.21–0.25 at α = 0.3, against 0.006–0.20 at α = 1, consistent with Teka's finding that reliability rises as α falls (p. 7). Renart's method, correlation about each neuron's time-varying mean activity (ms p. 3), needs repeated input presentations: a code change and new runs.
+- **Silent by default:** needs `spectral_radius` = 0 runs, which don't exist. All rules below count every silent neuron, which is conservative. The 2026-12-18 nesting result says excluding only default-silent neurons would change little.
+- **Stationarity** (OP3; Brunel p. 184) passes at all 32 points, so it is included but doesn't discriminate here.
+
+### The three candidate rules
+
+| Rule | Parts | Basis of each part |
+|---|---|---|
+| **A: plan band, edges re-justified** | ≥ 70% of all neurons at 0.02–0.15 spikes/step | Lower edge: γ measurability (table above) and the theory's near-threshold failure. Upper edge: onset of mean-driven firing (Roxin pp. 16217, 16222; V̄ table), which suggests 0.10 rather than 0.15. **70%: no citation or measurement basis.** |
+| **B: rate distribution (Roxin)** | silent ≤ 10% of all neurons; interquartile range of ln(rate) over active neurons ≤ 1.376; stationary (OP3) | Silent cap: about 10% silent neurons in O'Connor et al. 2010, treated as a separate component (Roxin p. 16224). Spread: a broad, skewed rate distribution is the signature of the fluctuation-driven regime (Roxin p. 16217); the cutoff is the interquartile range of a lognormal with Roxin's reference variance of ln(rate) of 1.04 (from Hromádka 2008; p. 16221). Stationarity: Brunel p. 184; the theory's "stationary asynchronous state". **Weakness:** both numbers are cortical statistics, not derived for a reservoir. |
+| **C: measurement** | spread of g₀·G_DC across the γ estimation choices (default, median, 2h slope, flagged neurons zeroed, silent zeroed; `td9_variants`) ≤ 5%; silent ≤ 10%; stationary | The plan matches g₀·G_DC across α within 5% (§5.2), so an operating point whose g₀·G_DC moves more than that with an arbitrary estimation choice can't be matched meaningfully. **Weakness:** it depends on how TD9 is settled, and it is noisy near the cutoff (same point, three seeds: 1.5%, 6.0%, 4.1%). |
+
+### Scores (per seed; highest g₀·G_DC that meets the rule, at (`spectral_radius`, `input_strength`, `bias`) in each order's units)
+
+| Rule | α = 1, seed 1 | α = 1, seed 2 | α = 1, seed 3 | α = 0.3, seeds 1 / 2 / 3 |
+|---|---|---|---|---|
+| A | 0.530 (1.0, 1.0, 0.08); 12/22 pass | 0.554 (0.75, 0.3, 0.11); 2/2 | 0.571 (1.0, 1.0, 0.08); 2/2 | 0.442 / 0.444 / 0.447 (0.589, 0.589, 0.216); 2/2 each |
+| B | 0.530 (1.0, 1.0, 0.08); 13/22 | 0.554; 2/2 | 0.571; 2/2 | 0.442 / 0.444 / 0.447; 2/2 each |
+| C | 0.588 (1.0, 0.6, 0.10); 9/22 | 0.550 (1.0, 1.0, 0.08); 1/2 | 0.571; 2/2 | 0.442 / 0.444 / 0.447; 2/2 each |
+
+**Every miss** (α = 1, seed 1 unless marked; g₀·G_DC, then the point):
+- **A:** 0.789 (1.5, 0.3, 0.10); 0.754 (1.5, 0.6, 0.10); 0.588 (1.0, 0.6, 0.10); 0.566 (1.0, 0.6, 0.08); 0.561 (1.5, 1.5, 0.02); 0.558 (1.25, 1.0, 0.05); 0.492 (1.5, 1.5, 0.0); 0.482 (1.1, 1.0, 0.05); 0.474 (1.5, 2.5, −0.02); 0.458 (1.25, 1.5, 0.02). All miss on the in-band fraction (0.345–0.688).
+- **B:**
+  - Both silent and spread: 0.789, 0.754 (silent 0.158, 0.145; IQR 2.01, 1.94).
+  - Spread only: 0.588 (1.41), 0.566 (1.40), 0.561 (1.59), 0.558 (1.42), 0.492 (1.69), 0.474 (1.55), 0.458 (1.43).
+  - B passes 0.482 (1.1, 1.0, 0.05), which A rejects (in band 0.688; IQR 1.24, silent 0.062).
+- **C:**
+  - Both spread and silent: 0.789, 0.754 (spread 0.153, 0.084).
+  - Spread only: 0.561 (0.103), 0.558 (0.094), 0.492 (0.191), 0.482 (0.149), 0.478 (0.6, 0.3, 0.11: 0.064), 0.474 (0.131), 0.458 (0.170), 0.438 (1.0, 1.5, 0.05: 0.122), 0.417 (0.75, 1.0, 0.08: 0.117), 0.388 (0.6, 1.0, 0.11: 0.0502), 0.377 (0.5, 0.6, 0.12: 0.063); seed 2: 0.554 (0.75, 0.3, 0.11: 0.060).
+
+### What it shows
+
+- **The common target is bounded by α = 0.3 under every rule, at about 0.44 (lowest seed 0.442), but for a data reason, not a rule reason.** The only α = 0.3 points with OP2 are the six that met the plan's rule. α = 0.3 activity runs at `spectral_radius` 0.4–0.75 (α = 1 units) have ≤ 10% silent neurons (e.g. 0.6, 1.0, 0.08: 7.0% silent, in band 0.48), so B or C might accept them at a higher gain. This is untested: it needs OP2 runs there.
+- **At α = 1, B accepts almost the same set as A** (one extra point, and the same highest gain per seed). Its parts carry citations where A's 70% does not.
+- **C reaches higher at α = 1, seed 1 (0.588), only at a point not run on seeds 2–3.** It also rejects several low-gain points that A and B accept, because their g₀·G_DC depends on the γ choice by more than 5%.
+- **No rule reaches the plan's proposed 0.8.** Both high-gain points fail every rule, on two parts each.
+
+---
+
+## Firing-regime descriptors: irregularity and synchrony in OP2 (2026-12-18)
+
+DEBT TD20 (an activity rule based on the asynchronous irregular state; user: "Yes, add the CV and synchrony measures to OP2"). Sources: `harness/regime.{h,c}`, `tests/tasks/regime_unit.c`, `regime_check.py`, run by `run_op2.sh`. `mg_op2` writes a `regime` block: the mean, mean-square and median CV of the interspike intervals (neurons with ≥ 10 intervals in the window), and the mean Pearson correlation of spike counts over all pairs of neurons with non-constant counts, in bins of 1, 2, 5 and 10 steps (Kumar et al. 2008, §2.6, who use 2 ms bins at τ_rest = 15 ms, about 0.13 τ_m, and warn of bin-size dependence). Reported only; no rule is applied.
+
+**Outcome: pass**, after one test criterion was corrected (below).
+
+| Check (synthetic spikes, known answers) | Criterion | Value |
+|---|---|---|
+| R1: 100 independent Bernoulli trains, p 0.02–0.15: mean CV against the mean of √(1 − p) | within 2% | −0.18% |
+| R2: 50 regular trains: mean CV | exactly 0 | 0 |
+| R3: neuron and pair counts (silent excluded; regular trains' 10-step counts constant) | exact | exact |
+| R4: independent trains: mean correlation, every bin | \|·\| ≤ 0.003 | ≤ 0.00023 |
+| R5: shared drive (copy probability 0.5): mean correlation, known c² = 0.25 | within 3 replicate sd: 0.017, 0.019, 0.025, 0.032 | 0.2438, 0.2440, 0.2349, 0.2397 |
+| numpy recomputation of every C value, both sets | counts exact, values 1e-12 relative | counts exact, max difference 1.0e-14 |
+
+**R5 failed as first written** (±0.01 at every bin, fixed before running): 0.2349 at 5-step bins. The numpy recomputation matched the C code to 1.0e-14, so the code was right; the tolerance was not. All 200 neurons share one master train, so the pairs' sampling errors move together and don't average out. 40 independent replicates of the same model (numpy) gave means of 0.2491–0.2495 with spreads of 0.0056, 0.0063, 0.0081 and 0.0104 at the four bin widths; 0.2349 is 1.9 spreads from 0.25. The criterion is now 3 spreads per bin; the original values are kept in the test's header.
+
+**On the untuned TK1c config (seed 1), reported:** mean CV 0.455 over 261 neurons; mean pairwise correlation 0.038, 0.072, 0.143, 0.183 at 1, 2, 5, 10-step bins (bursty firing: well below Poisson-like irregularity, and correlation growing with bin width).
+
+**Probe points rescored (characterization).** `mg_op2` rerun on the 33 OP2 points of the OP1 probes (entry below; 32 distinct, since α = 1, (1.0, 0.6, 0.08) is in both grids and its two runs agree exactly). All earlier OP2 fields came out unchanged. Selected rows (`spectral_radius`, `input_strength`, `bias` in each order's own units):
+
+| α | Point | Seed | g₀·G_DC | in band | silent | mean CV | corr, 1-step bins | corr, 10-step bins |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 0.5, 0.6, 0.12 | 1 | 0.377 | 0.930 | 0.005 | 0.640 | 0.0037 | 0.024 |
+| 1 | 0.75, 0.3, 0.11 | 1 / 2 / 3 | 0.530 / 0.554 / 0.553 | 0.767 / 0.815 / 0.750 | 0.04 / 0.02 / 0.04 | 0.487 / 0.500 / 0.482 | 0.0012 / 0.0015 / 0.0020 | 0.007 / 0.008 / 0.011 |
+| 1 | 1.0, 1.0, 0.08 | 1 / 2 / 3 | 0.530 / 0.550 / 0.571 | 0.705 / 0.745 / 0.720 | 0.04 / 0.04 / 0.05 | 0.832 / 0.824 / 0.801 | 0.017 / 0.017 / 0.016 | 0.092 / 0.092 / 0.090 |
+| 1 | 1.0, 1.5, 0.05 | 1 | 0.438 | 0.710 | 0.07 | 0.988 | 0.043 | 0.178 |
+| 1 | 1.5, 0.3, 0.10 | 1 | 0.789 | 0.345 | 0.16 | 0.591 | 0.0001 | 0.006 |
+| 1 | 1.5, 2.5, −0.02 | 1 | 0.474 | 0.575 | 0.10 | 1.236 | 0.068 | 0.195 |
+| 0.3 | 0.589, 0.589, 0.216 | 1 / 2 / 3 | 0.442 / 0.444 / 0.447 | 0.795 / 0.807 / 0.772 | 0.01 / 0.003 / 0.005 | 0.968 / 0.987 / 0.996 | 0.047 / 0.047 / 0.053 | 0.223 / 0.239 / 0.247 |
+| 0.3 | 0.589, 1.178, 0.216 | 1 / 2 / 3 | 0.410 / 0.423 / 0.424 | 0.715 / 0.723 / 0.725 | 0.015 / 0.003 / 0.007 | 1.179 / 1.153 / 1.141 | 0.066 / 0.063 / 0.063 | 0.214 / 0.213 / 0.216 |
+
+- **Irregularity mostly follows `input_strength`, not the gain.** At α = 1, mean CV is 0.47–0.59 at `input_strength` 0.3, 0.63–0.70 at 0.6, 0.80–0.89 at 1.0 and 0.99–1.24 at 1.5–2.5. At α = 0.3 it is 0.97–1.18 at both settings. The two highest-gain points (0.754, 0.789) have CV 0.69 and 0.59.
+- **Pairwise correlation also rises with `input_strength`,** and with bin width. That is expected in a driven reservoir: every neuron receives the same input u_n through its input weight, so part of the correlation is input-locked, not network synchrony. Brunel's and Kumar's asynchronous state is defined for networks without a shared time-varying signal, so a correlation cutoff would have to separate the two (e.g. the correlation left after removing the input-locked part, or compared against the same reservoir with the recurrence off). Not done.
+- **The regime descriptors don't capture the rate spread** that blocked the high-gain points: at g₀·G_DC 0.79 the network is asynchronous (correlation 0.0001 at 1-step bins) and its CV is 0.59, but 16% of neurons are silent and 32% fire above 0.15.
+
+---
+
+## OP1 feasibility probe at α = 1: the activity target and g₀·G_DC = 0.8 conflict (2026-12-18)
+
+**Characterization, before calibration; one seed (1), α = 1 only; judges nothing.** Done to prepare OP1 (user: "Let's focus the remainder of this session on getting everything ready for calibration"). Configs: the harness defaults (N 400, p 0.1, L 1024, τ_m 10, input tanh(x − 1), horizon 6) with `bias`, `input_strength` and `spectral_radius` varied, `fault_fracs = 0`, `lambda = 1e-2`. Activity from `mg_run` (`activity_train`, about 10 s per point; 90 points); g₀·G_DC from `mg_op2` (about 70 s; 12 points). Inputs and outputs were in the session scratchpad; every point can be rerun from the three values listed. **Update 2026-12-21:** the configs and JSONs of this probe, the mapping probe and the α = 0.3 follow-up were copied, before the scratchpad was cleared, to `results/op1_probe_2026-12-18/` (gitignored, so local to the laptop; its `README.md` says which subfolder holds which run). The `*_op2r.json` files there are the rescored OP2 runs with the `regime` block.
+
+**Plan targets (§5.2):** ≥ 70% of neurons at 0.02–0.15 spikes per step, and g₀·G_DC within 5% of a common target, proposed 0.8 (D1a; RB3 adds 0.6 and 0.95).
+
+**Activity scan** (best fraction in band over the biases tried: 0.06, 0.08, 0.10, 0.12, 0.15, 0.20 for `input_strength` ≤ 0.6; 0.02, 0.05, 0.08, 0.11 above):
+
+| `spectral_radius` | `input_strength` 0.1 | 0.3 | 0.6 | 1.0 | 1.5 | 2.5 |
+|---|---|---|---|---|---|---|
+| 0.5 | 0.875 | 0.920 | 0.930 | – | – | – |
+| 1.0 | 0.627 | 0.652 | 0.682 | 0.705 | 0.710 | 0.657 |
+| 1.25 | – | – | – | 0.645 | 0.637 | 0.598 |
+| 1.5 | – | – | – | 0.555 | 0.585 | 0.535 |
+| 2.0 | 0.237 | 0.260 | 0.270 | – | – | – |
+
+**g₀·G_DC with activity** (OP2; γ by the current rule, slope(h)):
+
+| `spectral_radius`, `input_strength`, `bias` | g₀·G_DC | in band | silent | γ step sizes agree (10%) |
+|---|---|---|---|---|
+| 0.5, 0.6, 0.12 | 0.377 | 0.930 | 0.005 | 0.87 |
+| 0.75, 0.6, 0.10 | 0.485 | 0.835 | 0.03 | 0.81 |
+| 1.0, 0.6, 0.08 | 0.566 | 0.682 | 0.04 | 0.79 |
+| 1.0, 0.6, 0.10 | 0.588 | 0.667 | 0.04 | 0.82 |
+| 1.0, 1.5, 0.05 | 0.438 | 0.710 | 0.07 | 0.74 |
+| 1.25, 1.0, 0.05 | 0.558 | 0.645 | 0.06 | 0.76 |
+| 1.25, 1.5, 0.02 | 0.458 | 0.637 | 0.09 | 0.65 |
+| 1.5, 0.3, 0.10 | 0.789 | 0.345 | 0.16 | 0.66 |
+| 1.5, 0.6, 0.10 | 0.754 | 0.345 | 0.14 | 0.79 |
+| 1.5, 1.5, 0.00 | 0.492 | 0.557 | 0.10 | 0.66 |
+| 1.5, 1.5, 0.02 | 0.561 | 0.585 | 0.07 | 0.74 |
+| 1.5, 2.5, −0.02 | 0.474 | 0.575 | 0.10 | 0.71 |
+
+**What it shows:**
+- **No point tried meets both targets.** Raising `spectral_radius` raises g₀·G_DC but spreads the rates both ways. At g₀·G_DC 0.79, 16% of neurons are silent, 18% fire below 0.02 and 32% above 0.15; even a band of 0.01–0.3 would hold only 58%. Of the points measured with OP2, those with ≥ 70% in band reach at most 0.485 (at 83.5%); the nearest misses are 0.566 and 0.588, at 68.2% and 66.7% in band.
+- **A stronger input doesn't help.** It narrows the rate spread a little, but lowers γ (input fluctuations smooth the rate curve), so g₀·G_DC falls: at `spectral_radius` 1.5, `input_strength` 1.5 gives 0.561 against 0.754 at 0.6.
+- **Fault-free NRMSE** (reported only) improves with `input_strength`: best 0.214 at 2.5 and 0.248 at 1.5, against 0.366 at 0.6 (over all points scanned).
+- **Not tried:** other biases outside −0.02 to 0.20, and anything outside the three calibration knobs (connectivity, N, the E/I split), which the plan fixes.
+- So the 0.8 target (D1a) and the activity rule conflict at α = 1 with this architecture, on this seed. Recorded as DEBT TD20 (user decision, before OP1).
+
+**Mapping probe, α = 1 and 0.3 (2026-12-18, user: "Yes, run the mapping probe on the laptop.").** `analysis/op1_probe.py --alpha 1.0 0.3 --jobs 6 --cand 0.68`, about 70 CPU-minutes. Grid in α = 1 units, multiplied at α = 0.3 by G_DC(1)/G_DC(0.3) = 1.963 (plan §5.2 step 1): `spectral_radius` 0.6, 0.75, 0.9, 1.0, 1.1, 1.25; `input_strength` 0.3, 0.6, 1.0; `bias` 0.05, 0.08, 0.11, 0.14. Stage A: activity on seed 1 at all 72 points per α. Stage B: OP2 (seed 1) at each (`spectral_radius`, `input_strength`) whose best bias puts ≥ 68% in band. Stage C: the two highest-gain points meeting the activity rule, on seeds 2 and 3 as well, judged per seed. Outputs were in the scratchpad; the script is resumable and reruns them.
+
+- **α = 1:** 9 of 11 OP2 candidates meet the activity rule on seed 1; the highest g₀·G_DC among them is 0.530 (two points). The point just above, 0.566, has 68.2% in band.
+
+  | Point (`spectral_radius`, `input_strength`, `bias`) | Seed | g₀·G_DC | in band | activity rule | γ agree at 10% (target ≥ 80%) |
+  |---|---|---|---|---|---|
+  | 1.0, 1.0, 0.08 | 1 | 0.530 | 0.705 | met | 0.84 |
+  | | 2 | 0.550 | 0.745 | met | 0.85 |
+  | | 3 | 0.571 | 0.720 | met | 0.85 |
+  | 0.75, 0.3, 0.11 | 1 | 0.530 | 0.767 | met | 0.77 (miss) |
+  | | 2 | 0.554 | 0.815 | met | 0.75 (miss) |
+  | | 3 | 0.553 | 0.750 | met | 0.78 (miss) |
+
+  So at α = 1 the reachable gain with the activity rule met is about 0.53–0.57 on these seeds (seed-to-seed spread about ±4%, close to the 5% tolerance). At 1.0, 1.0, 0.08 every seed is only 0.5–4.5 points above 70%. Zeroing flagged neurons (TD9) lowers g₀·G_DC by 0.9–13% at the candidates (most at 1.1, 1.0, 0.05).
+- **α = 0.3: inconclusive; no grid point meets the activity rule**, so no OP2 run was made. Best in band 0.552 (`spectral_radius` 0.6, `bias` 0.08, `input_strength` 0.3), falling steadily as `spectral_radius` rises (0.42 at 0.75, 0.34 at 0.9, 0.24 at 1.0). Above `spectral_radius` 0.6 the best bias is the lowest tried (0.05), so the optimum lies **outside the grid**, at a lower `spectral_radius` and bias than DC normalization predicts. The rates split two ways: at `spectral_radius` 1.0, 21–26% silent while the mean rate is 0.17. So DC normalization from α = 1 is a poor starting point at α = 0.3; the reachable gain there is unknown.
+- **α = 0.3 follow-up (user: "Yes, run the α = 0.3 follow-up on the laptop.").** Two runs of `op1_probe.py --alpha 0.3`, same stages, `--inp 0.3 0.6 1.0`: first `--sr 0.3 0.4 0.5 0.6 --bias -0.02 0 0.02 0.05` (48 points; every best bias was the highest tried, 0.05, and the best in band was 40.5%), then the remaining gap `--sr 0.3 0.4 0.5 --bias 0.08 0.11 0.14` (27 points). About 40 CPU-minutes for both.
+  - Only `spectral_radius` 0.3, the lowest tried, meets the activity rule (bias 0.11, with `input_strength` 0.3 or 0.6). At 0.4 and 0.5 the best are 62.0% and 59.3% in band.
+
+  | Point (`spectral_radius`, `input_strength`, `bias`; α = 1 units, × 1.963) | Seed | g₀·G_DC | in band | activity rule | γ agree at 10% |
+  |---|---|---|---|---|---|
+  | 0.3, 0.3, 0.11 | 1 | 0.442 | 0.795 | met | 0.96 |
+  | | 2 | 0.444 | 0.807 | met | 0.92 |
+  | | 3 | 0.447 | 0.772 | met | 0.94 |
+  | 0.3, 0.6, 0.11 | 1 | 0.410 | 0.715 | met | 0.95 |
+  | | 2 | 0.423 | 0.723 | met | 0.93 |
+  | | 3 | 0.424 | 0.725 | met | 0.94 |
+
+  - So at α = 0.3 the reachable g₀·G_DC with the activity rule met is about 0.44–0.45 on these seeds; the frontier lies between `spectral_radius` 0.3 (met, 77–81% in band) and 0.4 (62%), and the bias grid is coarse (steps of 0.03), so a finer search may gain a little. In-band activity falls as `spectral_radius` rises, so lower values would give lower gain.
+  - γ step sizes agree far better than at α = 1 (92–96% at 10%), and zeroing flagged neurons changes g₀·G_DC by at most 3%.
+  - The calibrated `spectral_radius` here is about 0.3/1.0 of what DC normalization from α = 1's best point would give: at low orders the procedure's step 1 overshoots badly, and the search must start from a probe, not from DC normalization.
+- **Across both orders:** a common target with the activity rule met must be at most about 0.44 (set by α = 0.3; α = 1 reaches 0.53–0.57). α = 0.1 and 0.2, where G_DC is smaller still (1.76, 3.18), are untested and may set a lower bound.
+
+**TD9 evidence (γ for flagged neurons).** `mg_op2` now also reports g₀·G_DC under the alternative rules and the agreement fraction at looser tolerances (`op2.td9_variants`; original fields unchanged, `run_op2.sh` and `run_mean_shift.sh` pass):
+- At the 12 points above (all far denser than the untuned config), 65–87% of active neurons pass the 10% agreement (≥ 80% is the plan's target), against 6% in the sparse untuned config; at 20%, 85–97%.
+- Median of the three slopes and slope(2h) give g₀·G_DC within 4.1% of the current slope(h) rule at every point (median within 0.8%); never-firing neurons set to 0 changes it by at most 0.3%; flagged neurons set to 0 lowers it by 0.9–15% (most at `spectral_radius` 1.5).
+- In the untuned config (seed 1): slope(h) 0.188, median 0.190, slope(2h) 0.192, flagged → 0 0.059, silent → 0 0.189. Its flagged neurons' slope disagreement goes both ways (40% bend up, 30% down), with median spike-count differences of 42, 91 and 203 behind the h/2, h and 2h slopes: so not few-spike counting noise, more likely the jagged rate curve of bursty firing.
+
+---
+
+## Mean-shift prediction tool: δ*_L(S), m(S) and M(α) (2026-12-18)
+
+Tracker item TD17. Sources: `analysis/mean_shift.py` (the prediction), `tests/tasks/td17_check.py`, `run_mean_shift.sh` (about 75 s), configs `td17_linear_a10.cfg`, `td17_linear_a05.cfg`, `td17_states.cfg`. `mg_run` now writes the readout weights, each neuron's mean post-reset V (training window, and per fault level over the test window), the test target's mean and std, the mean prediction per level, and optionally W. The readout bias is now printed to 17 digits (was 10), which the tool's consistency check needed. TK1, FP1, the OP2 tooling and the ridge numerics check were rerun afterwards: same outcomes and numbers as before.
+
+**What it computes** (metrics document, "Predicted mean shift"; theory eq:dstar and Section 9): for each fault level of a run, δ = (A_UU − ε_L Id)⁻¹ W_US r_S; the readout-state shift dV = (1 − G_DC κ̄ γ) δ, with κ̄ each neuron's mean reset size, from mean V = V̄ − G_DC κ̄ r on the golden window; Δȳ = w_U·dV − w_S·(mean V_S); m = |Δȳ|/σ_y; M(α) = the seed mean of m at each f. Also reported: "free" (dV = δ, no post-reset correction) and "as written" (the metrics document's w_S·x̄_S, the free-potential mean, for the direct channel). Open choices: DEBT TD19.
+
+**Outcome: pass** (judged checks).
+
+| Check | Criterion | Value |
+|---|---|---|
+| δ* against LF1's measured steady states (α 0.5 and 1.0, L = 256, matched and fixed, 3 levels each) | ≤ 1e-8 | max 1.7e-13 |
+| Linear reservoir, α = 1, seeds 1 and 2, f = 0.05, 0.1, 0.2, 0.4 (golden = f = 0 test window): survivors' measured mean-V shift vs δ | ≤ 1% at every seed and level | 1.5e-4 to 2.5e-4 |
+| Same: measured mean output shift vs Δȳ | ≤ 1% at every seed and level | 1.3e-5 to 3.5e-4 |
+
+The 1% was fixed before running: the linear model is exact for this neuron, so only the finite window's edge effect separates the two.
+
+**Reported:**
+- **Linear, α = 0.5** (long memory, not judged): state 7e-5 to 9e-5, output 7e-5 to 1.1e-4.
+- **Linear, α = 1, golden = training window** (what the pre-registration would use): state 9e-5 to 1e-4, output 1.2e-5 to 4.2e-4. So the train-to-test window difference costs little here.
+- **Spiking preview, untuned TK1c config with fault levels, seed 1** (sparse, bursty; one seed; judges nothing; this is what MX1 will do on calibrated configs):
+
+| f | 0.05 | 0.10 | 0.20 | 0.40 |
+|---|---|---|---|---|
+| m, measured | 0.493 | 0.194 | 0.185 | 1.162 |
+| m, free (no post-reset correction) | 0.497 | 0.204 | 0.202 | 1.187 |
+| m, corrected | 0.488 | 0.249 | 0.294 | 1.029 |
+| m, metrics document as written | 0.567 | 0.095 | 0.049 | 1.533 |
+| direct channel, in σ_y (measured exactly) | −0.477 | +0.338 | +0.490 | −0.586 |
+| propagated channel, measured | −0.016 | −0.143 | −0.307 | −0.581 |
+| propagated, free / corrected | −0.019 / −0.011 | −0.135 / −0.090 | −0.288 / −0.195 | −0.601 / −0.443 |
+
+- What this shows, for one untuned seed only:
+  - The output shift is a sum of a large direct channel, which uses the golden mean V of the removed neurons and is exact, and a propagated channel, which is the theory's prediction.
+  - The uncorrected prediction of the propagated channel is within 3.5–25% of the measured one (25% at f = 0.05, 5.9%, 6.3% and 3.5% at 0.1, 0.2, 0.4).
+  - The post-reset correction makes it worse, 24–37% too small. Its factor 1 − G_DC κ̄ γ has median 0.62 over firing neurons (range −0.008 to 1).
+  - Neuron by neuron the prediction is poor in both forms (relative error 1.0 to 1.6). Only the readout-weighted sum agrees.
+  - The metrics document's direct channel (free-potential mean x̄_S) is wrong for a post-reset readout: it misses the measured m by a factor of 2 to 4 at f = 0.1 and 0.2.
+  - Silent neurons' V̄ (from OP2) and mean V (from `mg_run`) agree to 4.8e-4, as they should without resets.
+
+---
+
+## Mackey-Glass input encoding and horizon changed; TK1, FP1, OP2 tooling rerun (2026-12-17)
+
+**User decisions (2026-12-17; `DEBT.md` TD5):** the input is u_n = tanh(x_n − 1), Jaeger's encoding (2001, GMD Report 148, §6.1), and the horizon is 6 steps (was 1). The target stays x_{n+6}, untransformed.
+
+**Change:** `tasks/mackey_glass/mg_task.{h,c}`. A new key `input_encoding` (`tanh_shift`, the default, or `raw`); `horizon` now defaults to 6. The input is held in its own array; the target still points into the series. Run JSON records `"mg": {..., "input_encoding": "tanh(x-1)"}`. `run_tk1.sh` now also checks that every TK1 run reports these defaults.
+
+**Backward compatibility: pass.** With `input_encoding = raw` and `horizon = 1` added, the eight `mg_run` runs of TK1 and FP1 (all three TK1c configs, all five FP1 runs) give JSON identical to the runs saved before the change, apart from the new `input_encoding` field and the provenance block.
+
+**Outcomes with the new defaults** (seed 1, the untuned configs): TK1 fails on TK1c only, as before; FP1 passes; the OP2 tooling passes (H5, OP3 unit, replay identity 0 mismatches, mean-input identity 6.7e-15, golden run = `mg_run`'s window); the ridge numerics check passes on all three configs (same λ chosen; on the linear control, predictions within 4.1e-8 std(y) and null-direction weight ≤ 7.9e-4 |W|, the same limits as before).
+
+| Number (seed 1) | Before (raw, horizon 1) | After (tanh(x − 1), horizon 6) |
+|---|---|---|
+| TK1c, plan readout, test NRMSE (criterion < 0.1) | 0.536 (fail) | 0.595 (fail) |
+| Readout + input u_n, reported | 0.068 | 0.272 |
+| Linear control, reported | 0.045 | 0.293 |
+| Persistence, x_{n+h} = x_n (from a 50,000-time-unit series) | 0.146 | 0.820 |
+| Mean rate; in band 0.02–0.15; silent | 0.071; 0.23; 0.51 | 0.009; 0.18; 0.25 |
+| OP2: active neurons (r > 0) | 196 | 300 |
+| OP2: γ step sizes agree (plan target ≥ 80%, judged after OP1) | 87.2% (25 flagged) | 5.7% (283 flagged) |
+| OP2: g₀·G_DC | 0.31 | 0.19 |
+| OP2: mean-input identity without the edge term | 1.3e-4 | 6.7e-15 |
+| OP3: active neurons stationary (10 / 5 / 20 batches per half) | 100 / 96.9 / 100% | 100 / 100 / 100% |
+
+**What changed and why** (diagnosis on the untuned config, not a verdict):
+- **Fewer silent neurons, as expected:** 51% → 25%. The raw input's mean of 0.93 had driven the neurons with negative input weights below threshold.
+- **The network now fires in sparse bursts.** A scratch count of spikes per step over the 10,000-step window (not kept as a test): 70.1% of steps have no spike at all, 6.5% have 20 or more, at most 42 in one step, mean 3.6. Before: no silent steps, 84.8% with 20 or more, mean 28.4. The untuned bias (0.06) was picked with the raw input's DC drive present; without it, the neurons sit below threshold and fire only when the recurrence synchronizes them. OP1 retunes the bias.
+- **γ flags:** before, flags were concentrated in slow neurons (86–100% flagged below rate 0.02; 0% above 0.15). Now 93–96% are flagged in every rate band, with median rate 0.009 (about 90 spikes in the window). This fits counting noise plus burst-locked firing, where a small input shift changes the rate in steps. It is a risk for the OP2 acceptance target (≥ 80% agree) and for TD9, if calibrated configs are sparse too.
+- **Edge term:** it corrects for the spikes on the steps just before and at the end of the window. With 70% of steps silent, those steps likely carry no spikes (the first and last window steps had none), so the term vanishes and both forms of the identity agree.
+- **Thresholds:** the TK1c sanity threshold and the Mackey-Glass gate (NRMSE ≤ 0.1) were set for a 1-step horizon; at 6 steps the linear control reaches 0.29. Both must be restated after OP1 (TD3).
+
+---
+
+## Readout solve: ridge numerics at small λ (2026-12-17)
+
+**Changed the solver after a fail; now passes.** Tracker item TD7, now resolved; the details are in `DEBT.md`.
+
+- Sources (`tests/tasks/`):
+  - `ridge_numerics_dump.c` runs exactly `mg_run`'s training run and λ selection;
+  - `ridge_numerics_check.py` re-solves each λ with numpy's SVD;
+  - `run_ridge_numerics.sh` runs it on the three TK1c configs at seed 1, or on given configs.
+- Criteria, per config:
+  1. the chosen λ is the same;
+  2. at the chosen λ, the predictions agree to 1e-6 std(y);
+  3. no weight on the null directions.
+- **First run, with the normal-equation (Cholesky) solve: 2 of 3 configs passed; the linear control failed.**
+  - Cholesky refused λ ≤ 1e-12.
+  - At 1e-11 it was off by 5.3e-5 std(y).
+  - So it chose 1e-11 against the SVD's 1e-14.
+  - On the spiking configs it agreed to 2e-11 std(y) wherever it ran, with the same λ chosen.
+- **The fix:** `hr_ridge_path` solves all λ from one SVD and gives zero weight to singular values below max(T, F)·ε·s_max, which are rounding noise.
+  - A version without that cut passed this check but worsened TK1's ridge check from 3.4e-12 to 5.3e-10: a zero feature column received weight.
+  - On the spiking features, the no-cut solution at λ = 1e-14 puts 44% of the weight's norm on null directions. That weight would act once faults wake a silent neuron.
+- **Final run: 3 of 3 pass.**
+
+| Config (seed 1) | λ chosen (both) | Max prediction difference / std(y) | Null weight / tolerance |
+|---|---|---|---|
+| spiking, plan readout | 1e-2 | 5.9e-14 | ≤ 1.4e-13 / 1e-10 |
+| spiking, plus input feature | 1e-1 | 2.1e-14 | ≤ 1.9e-14 / 1e-10 |
+| linear control | 1e-14 (grid edge) | 1.2e-8 | ≤ 2.0e-8 / 7.6e-4 |
+
+- **Criterion 3 was changed once.**
+  - It was first written as a fixed 1e-10, and the linear control failed it, at 2e-8.
+  - Two correct SVDs agree on the null directions only to about ε × condition number (3.4e11 there).
+  - So the tolerance is now max(1e-10, 10·ε·cond).
+  - On the linear control that tolerance (7.6e-4) is above the no-cut solution's 7.3e-4, so there criterion 3 can't distinguish the fix from no fix. On the spiking configs it can.
+- **Effect on earlier results** (TK1 rerun): TK1a, TK1b and the ridge check pass (3.4e-12); the spiking TK1c numbers are unchanged (0.5363; 0.0679 with the input feature). The **linear control's NRMSE moves from 0.060 to 0.045** (λ 1e-14). TK1c still fails.
+- FP1, OP2 and all `mg_run` / `mg_op2` outputs were bitwise identical before the solver change. That comparison covered the provenance and fingerprint changes and moving the segment code into `mg_task.c`.
+
+## Provenance and the pairing fingerprint (2026-12-17)
+
+Tracker items TD11 (resolved) and TD8 (in progress). Every run's `"meta"` now has:
+- SPIRES's dirty flag, ignoring the rebuilt `lib/libspires.a`;
+- a hash of any uncommitted SPIRES diff;
+- a hash of the linked library;
+- this folder's dirty flag, limited to code;
+- a hash of the binary's sources (`src_sha`).
+
+**Checked:** `spires_dirty` "no", `spires_diff_sha` "none" (SPIRES at `fc80df2`, only the library rebuilt); `spires_lib_sha` = `sha256sum`; `src_sha` recomputed by hand.
+
+Runs also record `reservoir_shape_hash`: the signs of W, then raw W_in. It is equal across α for one seed even when `spectral_radius` and `input_strength` differ, as they will after calibration. **FP1i: pass** (see FP1 below).
+
+## H6: scalar step response (2026-12-17)
+
+**Pass, all 6 rows.**
+
+- Source: `tests/tasks/h6_step_response.c`. It keeps the T3 check of 2026-12-01, which had covered one row, and extends it to every row of plan Appendix A.
+- Setup: a one-neuron `FLIF_GL_LINEAR` reservoir (W = 0, checked), with bias 1 and zero input, so the drive is exactly 1.
+- Checks per row:
+  - SPIRES against an independent recursion in the test, every step;
+  - settled at G_DC;
+  - ε_L and G_DC to the table's digits;
+  - T₁% exactly.
+
+| τ_m | L | α | SPIRES vs recursion | V_final vs G_DC | ε_L | G_DC | T₁% (table) |
+|---|---|---|---|---|---|---|---|
+| 10 | 64 | 0.3 | 1.0e-15 | 1.4e-16 | 0.2209 | 3.117 | 131 (131) |
+| 10 | 64 | 0.5 | 1.0e-15 | 1.4e-15 | 0.0704 | 5.869 | 159 (159) |
+| 10 | 64 | 0.7 | 1.9e-15 | 6.3e-15 | 0.0182 | 8.463 | 133 (133) |
+| 10 | 64 | 1.0 | 0 | 7.1e-16 | 0 | 10.000 | 44 (44) |
+| 10 | 1024 | 0.5 | 6.1e-15 | 4.4e-15 | 0.0176 | 8.501 | 1268 (1268) |
+| 100 | 64 | 0.9 | 1.5e-15 | 3.5e-14 | 0.0025 | 80.079 | 538 (538) |
+
+## OP3 tool: stationarity of firing rates (2026-12-17)
+
+**The tool passes its checks.** OP3 itself is judged on calibrated configs in OP1.
+
+- Sources:
+  - `harness/op3.{h,c}`;
+  - `tasks/mackey_glass/mg_op2.c`, which now reports `"op3"`, and `"op3_sensitivity"` at 5 and 20 batches per half;
+  - `tests/tasks/op3_unit.c` and `op3_check.py`, both run by `run_op2.sh`.
+- The plan's wording leaves the batch length, the denominator and how the two halves' errors combine open. The provisional choices are tracker item TD18: 10 batches per half, √(se₁² + se₂²), over neurons that fired.
+- **Synthetic test** (520 neurons, 10,000-step window, Bernoulli spikes):
+  - neurons whose rate doubles halfway: 0 of 100 agree (pass);
+  - stationary neurons: 397 of 400 agree, 99.2% (criterion ≥ 97%), max |z| 4.6 (pass);
+  - silent neurons: not counted as active (pass);
+  - numpy recomputation: counts identical, (500, 397, 417) (pass).
+- **Reported on the untuned TK1c config (seed 1):** 196 of 196 active neurons agree (100%). Also 100% at 20 batches per half and 96.9% at 5.
+- **Caveat:** at 10 batches per half, a batch is 500 steps, about half the neuron's memory (L = 1024). Correlations longer than a batch could make the error estimate too small (TD18).
+
 ## OP2 tooling (2026-12-17)
 
 Sources: `harness/op2.{h,c}` (the measurement, any task), `tasks/mackey_glass/mg_op2.c` (Mackey-Glass driver), `tests/tasks/run_op2.sh` (H5 plus the checks below, about 70 s). `mg_task.{h,c}` now holds the task setup shared by `mg_run` and `mg_op2`. After that refactor, TK1's results were bitwise identical to before, and FP1 still passes.
@@ -17,7 +378,7 @@ Sources: `harness/op2.{h,c}` (the measurement, any task), `tasks/mackey_glass/mg
 - Network: g₀ = ρ(W diag γ) by LAPACK, reported as g₀·G_DC, and the mean-input identity.
 - Not yet included: δ*_L(S) and M(α), which need the readout and the post-reset correction (D11); they come with PR1.
 
-**Outcome: pass** (`mg_op2` on `tk1c_states.cfg`, seed 1, untuned).
+**Outcome: pass** (`mg_op2` on `tk1c_states.cfg`, seed 1, untuned). The numbers below are for the raw input and horizon 1; for the current defaults see "Mackey-Glass input encoding and horizon changed".
 
 | Check | Criterion | Value |
 |---|---|---|
@@ -62,9 +423,10 @@ Sources: `tests/tasks/fp1_protocol.c` (harness level), `fp1_a05.cfg`, `fp1_a10.c
 | FP1e: same (config, seed) gives an equal hash; another seed gives a different one | pass |
 | FP1f (run level, `mg_run`): at seed 1, α = 0.5, α = 1.0 and other task data (another x_hist) have the same dropped order, fault stream and W | pass |
 | FP1g: seed 2 has a different dropped order, W and task stream | pass |
-| FP1h: k = round(f N) = 0, 20, …, 160 at every level, NRMSE finite, 4 runs | pass |
+| FP1h: k = round(f N) = 0, 20, …, 160 at every level, NRMSE finite, 4 runs (5 since FP1i) | pass |
+| FP1i (added 2026-12-17, tracker item TD8): pairing after calibration, at harness level. Same seed, α = 1.0 with `spectral_radius` 0.9 and `input_strength` 0.7, against α = 0.5 with 0.5 and 0.3: W = (0.9/0.5)·W′ to 4.4e-16 with the same zeros; raw W_in bitwise equal; full hash differs, shape hash equal; another seed's shape hash differs. Run level (`fp1_a10_cal.cfg`): same dropped order and shape hash, different full hash | pass |
 
-- **Reported:** for a fixed seed, W does not depend on α (same hash at α = 0.5 and 1.0, same `spectral_radius`). After OP1 each α has its own `spectral_radius`, so W will differ across α only by a scale factor; the sparsity pattern and signs stay paired.
+- **Reported:** for a fixed seed, W does not depend on α (same hash at α = 0.5 and 1.0, same `spectral_radius`). After OP1 each α has its own `spectral_radius`, so W will differ across α only by a scale factor; the sparsity pattern and signs stay paired. FP1i confirms this, and runs now record `reservoir_shape_hash` for checking it.
 
 ---
 
@@ -72,7 +434,7 @@ Sources: `tests/tasks/fp1_protocol.c` (harness level), `fp1_a05.cfg`, `fp1_a10.c
 
 Sources: `tasks/mackey_glass/mg.c` (generator), `tasks/mackey_glass/mg_run.c` (one run: training, readout, fault levels, JSON), `harness/harness.c` (streams, configs, fresh reservoir with hash, nested faults, ridge, NRMSE, metadata). Tests in `tests/tasks/`: `tk1_mg_dump.c` and `tk1_mg_reference.py` (TK1a), `tk1_unit.c` and `tk1_ridge_check.py` (TK1b and the readout), three `tk1c_*.cfg`, and `run_tk1.sh` (all of it, about 20 s).
 
-**Outcome: fail.** TK1a, TK1b, the readout check and determinism pass. TK1c fails with the plan's readout.
+**Outcome: fail.** TK1a, TK1b, the readout check and determinism pass. TK1c fails with the plan's readout. The TK1c numbers in this entry are for the raw input and horizon 1; for the current defaults see "Mackey-Glass input encoding and horizon changed".
 
 **The summer code** (`summer-GRA-research/code/faulty_mackey_glass_prediction/`) was reviewed and not ported. Its generator does not integrate the Mackey-Glass equation:
 - k₁ reads the *current* value as the delayed value, k₂ and k₃ read x(t − 11), and k₄ reads x(t − 21), instead of x(t − 22) and its interpolants.
@@ -108,7 +470,7 @@ Sources: `tasks/mackey_glass/mg.c` (generator), `tasks/mackey_glass/mg_run.c` (o
 | Reported comparison (seed 1, test NRMSE) | Value |
 |---|---|
 | Persistence (predict x_{n+1} = x_n) | 0.146 |
-| Linear reservoir control (`FLIF_GL_LINEAR`, g·G_DC = 0.5) | 0.060 |
+| Linear reservoir control (`FLIF_GL_LINEAR`, g·G_DC = 0.5) | 0.045 (0.060 before the readout solver change of 2026-12-17; see "Readout solve") |
 | Spiking, plan readout (best of 24 scanned) | 0.33 |
 | Spiking, readout plus the current input u_n as a feature (3 configs) | 0.068–0.076 |
 
@@ -117,7 +479,7 @@ Sources: `tasks/mackey_glass/mg.c` (generator), `tasks/mackey_glass/mg_run.c` (o
   - About half the neurons have negative input weights (ei_ratio 0.5) and stay silent in these configurations.
   - The firing neurons' post-reset V is a sawtooth.
   - Nearly removing recurrence doesn't help (0.38 at spectral_radius 0.01), so recurrent noise is not the main cause.
-  - The linear control reaches 0.06 because its recurrence mixes the neurons into diverse filters.
+  - The linear control reaches 0.045 because its recurrence mixes the neurons into diverse filters.
 - **Not yet known:** whether OP1's calibrated operating point (≥ 70% of neurons in band, g·G_DC = 0.8) reaches 0.1 with the plan's readout. None of the scanned configurations was near that operating point.
 
 **Preview of the fault protocol** (one seed, untuned, the TK1c config, f up to 1; reported only). The path works: nested faults, reset, washout, frozen readout, 12 levels in 60 s.

@@ -1,0 +1,18 @@
+# Handoffs
+
+Starting documents for new agent sessions on the dropout simulations. Each one is named `HANDOFF_<purpose>.md`. Start a session by pointing the agent at the one that matches its job.
+
+| File | For a session that… | Written / last updated |
+|---|---|---|
+| `HANDOFF_general_simulations.md` | does the simulation work in general. Read it first whatever the job: it has the project summary, the rules every session follows, where things stand and the next steps. Update it at the end of every session | 2026-12-17; pointers 2026-12-21 |
+| `HANDOFF_open_decisions.md` | helps the user settle the open decisions in `DEBT.md` (how they want to be asked, each decision's state, what to change once it is made) | 2026-12-17; TD20 notes 2026-12-21, 2026-12-22 |
+| `HANDOFF_regime_rule.md` | **Done 2026-12-22** (method D chosen). Did only one of those decisions: choosing a literature-justified firing-regime (activity) rule for calibration (DEBT TD20) | 2026-12-21; done 2026-12-22 |
+| `HANDOFF_orca_setup.md` | gets ORCA ready for calibration: code and build there, tests and H1 passing, Python with numpy, scipy and Optuna, Slurm templates, measured run times. No calibration runs. **Do this before the calibration session runs anything** | 2026-12-24 |
+| `HANDOFF_calibration_method_D.md` | implements and runs the calibration across α by method D (plan §5.2): the α = 1 Mackey-Glass reference (Optuna search on ORCA), then matching every order to it | 2026-12-22; ORCA, Optuna and gate 2026-12-22 to 2026-12-24 |
+
+**Conventions:**
+- Paths inside a handoff are relative to the simulation folder (`ms_research/simulations/dropout_verification/`) unless they start with `ms_research/`.
+- A handoff for a narrower job assumes the general handoff's rules, and says what it adds.
+- When a session's job is finished, mark its handoff as done at the top rather than deleting it, and remove its row's pointer from the other handoffs.
+
+These files were in the simulation folder until 2026-12-21: `HANDOFF.md` is now `HANDOFF_general_simulations.md`, and `DECISIONS_HANDOFF.md` is now `HANDOFF_open_decisions.md`. Usage logs before that date use the old names.
