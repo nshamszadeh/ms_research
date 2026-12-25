@@ -130,6 +130,8 @@
 
 Optuna is not installed in the laptop's venv (`/home/spacebar/venv`). The calibration session may want it there to develop the driver and run its known-answer tests before using ORCA. Ask the user whether to install it there. Only ORCA runs count, and the replay test must pass on ORCA either way.
 
+**Answered 2026-12-24 (ORCA setup session):** not for now. The user: "Since the check will only count when it runs on ORCA, let's skip running it locally for now." `orca/optuna_smoke.py` runs only on ORCA. The calibration session may ask again if it wants to develop the driver on the laptop.
+
 ## At the end of the session
 
 - Log every task in `ms_research/ai_usage_logs/<date>.md`, and list the changed files at the end of each task.

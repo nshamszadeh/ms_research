@@ -42,6 +42,7 @@ Submit from the simulation folder. Logs go to `orca/logs/` (not tracked).
 | `h1.sbatch` | H1: determinism at 1 and 4 threads, throughput alone and under 1–64 concurrent copies | `short`, whole node (`--exclusive`), 1 h |
 | `tests.sbatch` | the eight test scripts in turn (TK1, FP1, OP2 tooling, ridge numerics, H6, mean shift, LF1, LF6/LF9); refuses to run if `build/` is missing or out of date; ends with one line per script (exit code, wall time). TK1 and LF6/LF9 exit nonzero by design (TK1c, DEBT TD3; LF6, DEBT TD2) | `short`, 32 cores, 1 h |
 | `timing.sbatch` | run times for cost estimates: `mg_run` and `mg_op2` on `timing/t_a1.cfg` and `t_a03.cfg` (α = 1 and 0.3, `train = 20000`, `lambda = auto`; copies of two probe configs), alone and 60 at once; seeds 1–60, not calibration seeds. Timing only | `short`, whole node (`--exclusive`), 1.5 h |
+| `optuna_smoke.sbatch` | runs `optuna_smoke.py check`: Stage 1's Optuna settings on a synthetic objective (no simulations); replay (same seed, same trials) and resume (stop after 2 batches, restart from the journal) for two seeding schemes: one sampler per process, and a fresh sampler per batch seeded with seed + batch index | `short`, 1 core, 20 min |
 
 `build.sbatch` builds SPIRES with `ARFLAGS=rcsD RANLIB="ranlib -D"`. ORCA's `ar` and `ranlib` otherwise stamp the archive with times and user ids, so `libspires.a`, and the `spires_lib_sha` that every run records, would change on each rebuild of the same code. The job builds SPIRES twice and stops if the two libraries differ.
 
