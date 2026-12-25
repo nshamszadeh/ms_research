@@ -23,8 +23,26 @@ set -u
 orca_provenance
 
 echo "==== SPIRES"
-(cd "$SPIRES_DIR" && make clean >/dev/null && make CC=gcc -j "$SLURM_CPUS_PER_TASK")
-sha256sum "$SPIRES_DIR/lib/libspires.a"
+# ARFLAGS=rcsD and RANLIB="ranlib -D": ORCA's GNU ar and ranlib (2.35)
+# otherwise store timestamps and uid/gid in the archive, so libspires.a, and
+# the spires_lib_sha every run records, would change on every rebuild of
+# identical code. D writes zeros, as the laptop's tools do by default. Both
+# are needed: tested 2026-12-24, ranlib without -D re-stamps an archive that
+# ar built with D. Not compiler flags: the code is unchanged.
+spires_build() { (cd "$SPIRES_DIR" && make clean >/dev/null && make CC=gcc ARFLAGS=rcsD RANLIB="ranlib -D" -j "$SLURM_CPUS_PER_TASK"); }
+spires_build
+first=$(sha256sum "$SPIRES_DIR/lib/libspires.a" | cut -d' ' -f1)
+# Build it again a few seconds later: the library must be byte-identical.
+sleep 2
+spires_build > /dev/null 2>&1
+second=$(sha256sum "$SPIRES_DIR/lib/libspires.a" | cut -d' ' -f1)
+ar tv "$SPIRES_DIR/lib/libspires.a" | head -2 | sed 's/^/  ar member: /'
+echo "libspires.a sha256: $first"
+if [ "$first" = "$second" ]; then
+    echo "  rebuilt: identical (reproducible)"
+else
+    echo "  rebuilt: DIFFERENT ($second); the library is not reproducible"; exit 1
+fi
 
 echo "==== harness"
 cd "$SIM_DIR"
