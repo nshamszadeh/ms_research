@@ -36,7 +36,7 @@ The product is one calibrated config per α in `experiments/mackey_glass/`, plus
 ## Rules for this task (in addition to the general ones)
 
 - **Ask before every stage's runs,** quoting the cost in CPU-minutes and the wall time on one ORCA node (up to 60 runs at a time). Always run single-threaded (`OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1`).
-- **All of OP1 runs on ORCA** (user, 2026-12-22; plan §5.2, "Implementing method D"). You write the Slurm scripts (one node per job: `--nodes=1 --ntasks=1 --cpus-per-task=64`); the user submits them. Partitions: `short` (4 h) fits Stage 1. Development and the known-answer tests can be done on the laptop, but no laptop run counts as an OP1 result.
+- **All of OP1 runs on ORCA** (user, 2026-12-22; plan §5.2, "Implementing method D"). You write the Slurm scripts (one node per job: `--nodes=1 --ntasks=1 --cpus-per-task=64`, starting from `orca/node_job.sbatch`). Either the user submits them, or, if the user gives you a shell, you submit them after showing the user the exact command. Partitions: `short` (4 h) fits Stage 1. Development and the known-answer tests can be done on the laptop (Optuna is not installed there; see "ORCA: what is ready"), but no laptop run counts as an OP1 result.
 - **Gates that need the user:**
   - **G0**, before Stage 1: confirm the prerequisites below.
   - **G2**, after Stage 2: the user reviews the reference before any matching.
@@ -65,12 +65,35 @@ Ask about these one at a time, in plain words. Point to the DEBT entry for each.
 | Calibration seeds 10001–10010; search seed 10001 | proposed | DEBT TD21(b) |
 | γ rule for g₀: slope(h), the current default | open (TD9). Proceed with the default; F4 covers a later change | DEBT TD9 |
 | Tolerance 3σ with floors 5% (G), 2% (mean rate), 0.005 (silent fraction); tie-break; cap of 8 rounds | proposed (plan D1d) | plan §5.2, "Method D", item 3 |
-| Platform: ORCA for all of OP1 | **decided (user, 2026-12-22).** Before Stage 1: check OpenBLAS and LAPACKE there (module or Spack), build SPIRES (`make CC=gcc`) and the harness, run `run_h1.sh` as a Slurm job on one full node and get it passing, and check that Optuna and numpy import in the driver's Python (the user believes Optuna is installed; not verified). Record all versions | DEBT TD12; plan §5.7 "Platform rule" |
+| Platform: ORCA for all of OP1 | **decided (user, 2026-12-22); ready (2026-12-24).** OpenBLAS and LAPACKE available, SPIRES and the harness built on a compute node, H1 passing on both node types with identical hashes, the test suite matching the laptop, Optuna 4.9.0 importing, versions recorded. See "ORCA: what is ready" below. Nothing to settle at G0, except approving TD12's drafted plan text with the measured run times | DEBT TD12; plan §5.7 "Platform rule"; RESULTS "ORCA setup and H1 on ORCA" |
 | Stage 1 and 5 search: Optuna TPE, ranges, 240 trials in batches of 20, seed 20261222, 5% edge rule, local grid; the saved probe point enqueued | **method decided (user, 2026-12-22); the numbers proposed** (D1d) | plan §5.2, Stage 1 and Stage 5; DEBT TD20, "Draft: an Optuna search" |
 | Mackey-Glass gate threshold | **decided how and when (user, 2026-12-24): "set the gate at G2 from α = 1 data".** Nothing to settle at G0. At G2 the user states the threshold, and whether it applies per seed or to the seed mean, after seeing α = 1 data only. See "Order of work", step 5. (Earlier candidates, now set aside: ½ of persistence's NRMSE, about 0.41; the best memoryless predictor, 0.732.) | plan §5.2, "Gate G2"; plan §9; DEBT TD3; RESULTS "Mackey-Glass baselines at horizon 6" |
 | Whether an order's 10-seed mean must also land near μ | **build it as a switch (user, 2026-12-22: "Add the mean-level condition as a switch").** Which setting judges pass is still open (R2) | plan §5.2, "Method D", item 3; Stage 3, step 5 |
 
 If L or a length changes later, Stages 1–4 have to be repeated. Say so when you ask.
+
+### ORCA: what is ready (ORCA setup session, 2026-12-24)
+
+Details and every number: RESULTS "ORCA setup and H1 on ORCA"; `orca/README.md`.
+
+- **Paths on ORCA:**
+  - `~/research/ms_research` and `~/research/spires-rl-1.0`, side by side;
+  - the simulation folder `~/research/ms_research/simulations/dropout_verification`;
+  - `~/research/orca_lib/liblapacke.so`, a link to the OpenBLAS module's `libopenblas.so`;
+  - Python `~/venv/bin/python3`.
+- **How you work there:** the user may give you a shell (`ssh orca`). Read-only commands are fine. **Show the user every file transfer (`git pull`, `rsync`, …) and every job submission before running it.** Code reaches ORCA by the user committing and pushing, then `git pull` there. Results files (`results/`) are not tracked.
+- **Environment:** every job does `source orca/env.sh`. It runs `module purge; module load gcc/13.4.0 openblas/0.3.30-gcc-13.4.0 python/3.12.12-gcc-13.4.0`, sets `CPATH`, `LIBRARY_PATH` and `LD_LIBRARY_PATH`, sets `PY` and one thread per process, and defines `orca_provenance` for the log header. Don't change it during OP1: a change means rebuilding and rerunning H1.
+- **Build:** `sbatch orca/build.sbatch`. It builds SPIRES with `ARFLAGS=rcsD RANLIB="ranlib -D"` so `libspires.a` is byte-identical on every rebuild. Current build: 87c1a96, `spires_lib_sha` 4009b75c0c180a91. Every job script should refuse to start if `make -q all` fails.
+- **Job template:** `orca/node_job.sbatch`: one whole node (`--exclusive`, 64 cores), `short`, provenance header, stale-build check, and a WORK section to fill. `orca/timing.sbatch` is a worked example of 60 runs at once.
+- **Measured run times,** 20 000-step training window, one node, single-threaded, the same at α = 1 and α = 0.3:
+  - `mg_run`: 25 s alone, 30.5 s median with 60 at once (batch of 60 in 31–36 s);
+  - `mg_op2`: 135 s alone, 149 s with 60 at once (batch in 150–156 s).
+
+  Stage 1 is then about 10 min of wall time and about 7.1 CPU-hours. Up to 32 runs at once keep single-run speed; at 60 each run is 10–22% slower. α = 0.1 and 0.2 are untimed.
+- **Optuna, a requirement for the driver:** create a fresh `TPESampler` before every batch, seeded `20261222 + batch index`. Keep the other settings as plan §5.2: multivariate, `constant_liar=True`, `n_startup_trials=40`. Use the storage `optuna.storages.JournalStorage(optuna.storages.journal.JournalFileBackend(path))`.
+  - With one sampler per process, a search resumed from its journal does not repeat the uninterrupted one, because the sampler's random state is not in the journal (`orca/optuna_smoke.py`, job 361827).
+  - Resume only at a batch boundary. A job killed mid-batch leaves unfinished trials: decide a rule for them, for example discard and re-ask, and test it.
+- **Laptop:** Optuna is not installed in the laptop's venv (user, 2026-12-24: skip for now). Develop the driver's Optuna parts on ORCA, or ask the user before installing it on the laptop.
 
 ## Order of work
 
@@ -91,8 +114,8 @@ If L or a length changes later, Stages 1–4 have to be repeated. Say so when yo
      Known-answer tests: two identical copies give T_conv = 0 and plateau 0; a synthetic, exponentially decaying difference gives the known T_conv. The 10% tolerance, 512-step windows and 5-window plateau are proposed (D4): make them options and record them in the output.
 2. **Check that the two activity sources agree:** `mg_run`'s `activity_train` and `mg_op2`'s per-neuron rates should be over the same training window. Compare them at one point and report the numbers. Don't assume it.
 3. **Gate G0.** It includes R2 from "Review points" below. (R1, the gate threshold, is settled at G2 instead.)
-4. **Stage 1, the reference search** with Optuna (`analysis/op1_search.py`; about 800 runs, about 4 CPU-hours at laptop speed; requote from H1's ORCA timing). Ask first. Its known-answer tests (plan §5.2) include the same-seed replay test: two searches on a synthetic objective must ask for identical parameters. If they don't, report it before any real search.
-5. **Stage 2, characterizing the reference** (about 17 CPU-minutes, plus a few for WO1). Then **gate G2.** Show the user, in plain words first and numbers after (plan §1.2, rule 7):
+4. **Stage 1, the reference search** with Optuna (`analysis/op1_search.py`; about 800 runs; measured on ORCA: about 7.1 CPU-hours and about 10 minutes of wall time on one node, see "ORCA: what is ready"). Ask first. Its known-answer tests (plan §5.2) include the same-seed replay test: two searches on a synthetic objective must ask for identical parameters. If they don't, report it before any real search.
+5. **Stage 2, characterizing the reference** (on ORCA about 27 CPU-minutes and under 3 minutes of wall time, plus a few for WO1). Then **gate G2.** Show the user, in plain words first and numbers after (plan §1.2, rule 7):
    - the knobs;
    - validation and test NRMSE per seed;
    - the targets and their bands;
@@ -116,7 +139,7 @@ If L or a length changes later, Stages 1–4 have to be repeated. Say so when yo
 - **Low orders get sparse and silent.** At α = 0.3, points with comparable mean rates had 11–26% silent neurons, so the silent-fraction target is the one most likely to fail. F3a drops it, labels the config "D-partial" and reports it.
 - **The starting point overshoots at low α.** DC normalization sets `spectral_radius` about three times too high at α = 0.3. Stage 3 starts each order from the previous order's match for this reason.
 - **Many γ flags.** With the tanh input, sparse configs get many flagged γ estimates (TD9). OP2's ≥ 80% acceptance target may be missed. Report it and don't block (F8).
-- **Run times on the laptop:** `mg_run` takes about 10–17 s and `mg_op2` about 72 s, at both α = 1 and α = 0.3, single-threaded, with the old 10 000-step window. α = 0.1 and 0.2 are unprobed. ORCA times are unmeasured: take them from H1 there, and check the first runs at each new order before quoting a total.
+- **Run times on the laptop:** `mg_run` takes about 10–17 s and `mg_op2` about 72 s, at both α = 1 and α = 0.3, single-threaded, with the old 10 000-step window. α = 0.1 and 0.2 are unprobed. **ORCA times, measured 2026-12-24** at the 20 000-step window: `mg_run` 25 s alone, 30.5 s with 60 at once; `mg_op2` 135 s and 149 s (see "ORCA: what is ready"). Check the first runs at each new order before quoting a total.
 - **Untested here:** seeds 10001–10010 have never been run (all probes used seeds 1–3); values of `spectral_radius` above 1.5 and `input_strength` above 2.5; any α below 0.3.
 
 ## Review points (2026-12-22)

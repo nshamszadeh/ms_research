@@ -31,7 +31,7 @@ Things that do not block the current step but must be dealt with later: undecide
 | TD9 | OP2 policy for flagged neurons, and γ > 0 for silent neurons | decision | user | OP1 (moved from PR1 by the user, 2026-12-18: the rule sets g₀, which calibration targets); method D can start with the default and fall back on F4, so best settled before gate G4 | open |
 | TD10 | OP2 keeps whole-run logs in memory; too large for cart-pole | code | Claude | OP2 for cart-pole | open |
 | TD11 | The "SPIRES dirty" flag in run JSON is always "yes", because of `lib/libspires.a` | code | Claude (user for git) | PL1 | resolved 2026-12-17 |
-| TD12 | Platform for the main-sweep phase (D15) and the ORCA H1 rerun | decision | user | OP1 for the ORCA setup and H1 (now that OP1 runs there); the 50-seed OP2 runs for the MS1 platform | OP1 on ORCA decided 2026-12-22; ORCA setup and H1 not done; MS1 platform open |
+| TD12 | Platform for the main-sweep phase (D15) and the ORCA H1 rerun | decision | user | OP1 for the ORCA setup and H1 (now that OP1 runs there); the 50-seed OP2 runs for the MS1 platform | OP1 on ORCA decided 2026-12-22; ORCA setup, H1 there, tests and timing done 2026-12-24 (plan text drafted for approval); MS1 platform open |
 | TD13 | TK1a's criterion needs a bounded horizon in the plan's wording | docs | user | PR1 | open |
 | TD14 | The plan and the metrics document have fallen behind the findings | docs | Claude drafts, user approves | PR1 | in progress: plan §5.2 (ε_L) and §5.3, and the metrics NRMSE section and "Where α enters", applied 2026-12-22; the rest listed in the entry |
 | TD15 | Folder housekeeping: README, plan §7 layout | docs, git | Claude drafts, user approves | PR1 | in progress: README done; §7 text drafted for approval |
@@ -59,7 +59,7 @@ Paths are relative to `ms_research/`:
 
 | Needed before | Decisions |
 |---|---|
-| OP1 (calibration), next | **Decided:** TD5's input encoding, horizon and training window; D2 (L = 1024); D1a and TD20 (method D); OP1 on ORCA with an Optuna search for Stages 1 and 5 (TD12, TD20). **Work before Stage 1:** the ORCA setup and H1 there (TD12). **At gate G2, from α = 1 data:** TD3's gate threshold, and per seed or seed mean. **Still to confirm or decide, at gate G0:** TD21 and the rest of D1d (tolerances, seeds, cap, tie-break, the search settings, which mean-level verdict counts); TD5's washout and test lengths and WO1's proposed settings; TD9 (the default can stand, with F4 as the fallback); TD18's rescore-or-rerun question |
+| OP1 (calibration), next | **Decided:** TD5's input encoding, horizon and training window; D2 (L = 1024); D1a and TD20 (method D); OP1 on ORCA with an Optuna search for Stages 1 and 5 (TD12, TD20). **Work before Stage 1:** none left on the platform: the ORCA setup and H1 there are done (TD12, 2026-12-24). TD12's drafted plan text (measured run times) awaits approval. **At gate G2, from α = 1 data:** TD3's gate threshold, and per seed or seed mean. **Still to confirm or decide, at gate G0:** TD21 and the rest of D1d (tolerances, seeds, cap, tie-break, the search settings, which mean-level verdict counts); TD5's washout and test lengths and WO1's proposed settings; TD9 (the default can stand, with F4 as the fallback); TD18's rescore-or-rerun question |
 | PR1 (pre-registration, 2027-01-01) | TD1, TD13, TD18, TD19, the rest of TD5; TD15's plan §7 text and TD16's `readout_input` (both small) |
 | The 50-seed OP2 runs for PR1 | TD12 |
 | After OP1 data exist | TD4, TD2 |
@@ -599,6 +599,30 @@ Don't decide until OP1's calibrated configurations have been run under faults; t
   4. Optuna and numpy importable in the driver's Python, versions recorded (the user believes Optuna is installed; not verified).
   - **Handoff for this work: `handoffs/HANDOFF_orca_setup.md`** (2026-12-24, user: "Let's get orca ready"). It adds a cross-node determinism check and an early Optuna replay and resume check.
   - The MS1 platform itself is still open, but ORCA is now the natural choice: OP1's configs are platform-independent numbers, while the 50-seed OP2 runs must match MS1's platform.
+- **ORCA prerequisites: done 2026-12-24** (ORCA setup session; RESULTS "ORCA setup and H1 on ORCA"; scripts and layout in `orca/README.md`). All four above are met:
+  1. OpenBLAS 0.3.30 module, with LAPACKE inside `libopenblas` and a `liblapacke.so` link in `~/research/orca_lib/`.
+  2. SPIRES and the harness built on a compute node with the Makefile's flags; `libspires.a` builds byte-identically (`ARFLAGS=rcsD RANLIB="ranlib -D"`, which ORCA's binutils need).
+  3. H1 passes, on both node types (`l40s` and `a30`), with identical hashes across nodes. They differ from the laptop's, as allowed.
+  4. numpy 2.5.2, scipy 1.18.1, Optuna 4.9.0 in `~/venv`.
+
+  Also done: the test suite on ORCA (every verdict as on the laptop, and every simulation result equal to all printed digits), and the Optuna replay and resume checks (the driver must use a fresh sampler per batch, seeded 20261222 + batch index).
+- **Measured, one node, 20 000-step training window, single-threaded:**
+  - `mg_run`: 25 s alone, 30.5 s median with 60 running at once;
+  - `mg_op2`: 135 s alone, 149 s with 60 at once;
+  - the same at α = 1 and α = 0.3;
+  - throughput 7.5–8.1 × 10⁴ steps/s per node at 60–64 copies, against plan §5.7's "order 10⁵".
+- **Stage 1 (Claude's arithmetic):** about 10 min of wall time on one node plus queueing, about 7.1 CPU-hours. The plan says about 4 CPU-hours, from 20 s per run at laptop speed.
+- **Draft plan text, for the user's approval (not applied).** Claude's arithmetic from the measured times. The quoted current text is from `simulation_plan.md` as of 2026-12-24.
+  1. **§5.2, the note "Run times quoted in Stages 1–5"**: replace from "were measured on the laptop" to the end of the paragraph with: "were measured on ORCA on 2026-12-24 (RESULTS "ORCA setup and H1 on ORCA"), single-threaded, with the 20 000-step training window, on one node: `mg_run` takes 25 s alone and 30.5 s (median) with 60 running at once; `mg_op2` takes 135 s alone and 149 s with 60 at once; the same at α = 1 and α = 0.3. α = 0.1 and 0.2 are untimed: check the first runs there before quoting a total."
+  2. **§5.2, Stage 1, "Cost"**: replace "720 `mg_run` runs, about 4 CPU-hours at the laptop's speed (about 20 s per run with the 20 000-step training window). Wall time is about 12 batch durations, well within the `short` partition (4 h); quote the measured ORCA times before submitting." with "720 `mg_run` runs, about 6 CPU-hours; with the local grid (81 runs) and the tie-break (at most 10 `mg_op2`), about 7 CPU-hours. Wall time is about 10 minutes on one node: 12 batches of 31–36 s, the grid in two waves, and the `mg_op2` batch in about 2.5 minutes. That is well within the `short` partition (4 h)."
+  3. **§5.2, Stage 2 heading**: replace "(about 17 CPU-minutes at the old window, plus a few for WO1)" with "(about 27 CPU-minutes and under 3 minutes of wall time on one node: 10 `mg_run` and 10 `mg_op2`, plus a few minutes for WO1)".
+  4. **§5.2, Stage 3**: after "About 80 CPU-minutes and 15 minutes of wall time per order: about 12 CPU-hours for all nine." add "(laptop estimate at the old window; requote from the measured run times before Stage 3)". Claude can't requote it without the driver's round structure.
+  5. **§5.7, option (e)**:
+     - replace "Partitions: `short` 4 h, `normal` 7 days, `long` 20 days." with "Partitions: `short` 4 h, `normal` 1 day, `long` 7 days, `osg` 3 days (checked on ORCA, 2026-12-24; the site said 7 and 20 days).";
+     - replace "Per-user limits are not published." with "No per-user limits are set on the account (2026-12-24).";
+     - replace the "Rough expectation, to be measured" bullet with: "**Measured (2026-12-24, RESULTS "ORCA setup and H1 on ORCA").** One copy runs at 1 451 steps/s, about 16% slower than a laptop core. Throughput scales perfectly to 32 copies and reaches 7.5–8.1×10⁴ steps/s per node at 60–64 copies, against the expected order 10⁵ and 1.4×10⁴ on the laptop. On that basis cart-pole at L = 1024 is about 1.9 node-days and the Mackey-Glass sweep about 1.7–1.9 hours on one node." (The runtime table's 5×10⁸ and 1.3×10¹⁰ steps, divided by 7.8–8.1×10⁴ steps/s.);
+     - replace the "Prerequisites" bullet with: "**Prerequisites: done (2026-12-24).** OpenBLAS 0.3.30 with LAPACKE (Spack module), SPIRES and the harness built on a compute node, and H1 passing on both node types with identical hashes (`orca/README.md`)."
+- **Still open:** the MS1 platform (D15). The OP1 part of this item is done.
 
 ---
 

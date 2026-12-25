@@ -38,6 +38,7 @@ Submit from the simulation folder. Logs go to `orca/logs/` (not tracked).
 
 | Script | What | Resources |
 |---|---|---|
+| `node_job.sbatch` | template for OP1 jobs: one whole node, provenance header, refuses a stale build; copy it and fill in the WORK section. Not run as is | `short`, whole node (`--exclusive`), 4 h |
 | `build.sbatch` | builds SPIRES and the harness on a compute node, then checks one run's provenance | `short`, 8 cores, 30 min |
 | `h1.sbatch` | H1: determinism at 1 and 4 threads, throughput alone and under 1–64 concurrent copies | `short`, whole node (`--exclusive`), 1 h |
 | `tests.sbatch` | the eight test scripts in turn (TK1, FP1, OP2 tooling, ridge numerics, H6, mean shift, LF1, LF6/LF9); refuses to run if `build/` is missing or out of date; ends with one line per script (exit code, wall time). TK1 and LF6/LF9 exit nonzero by design (TK1c, DEBT TD3; LF6, DEBT TD2) | `short`, 32 cores, 1 h |
@@ -64,6 +65,14 @@ diff <(grep ^HASH orca/logs/h1_<jobA>/det_1.txt) <(grep ^HASH orca/logs/h1_<jobB
 ```
 
 Pass: identical. If they differ, stop: calibration would have to be pinned to one node type.
+
+## Measured (2026-12-24; RESULTS "ORCA setup and H1 on ORCA")
+
+- One copy at L = 1024: 1 451 steps/s. The node total is 7.5–8.1 × 10⁴ steps/s at 60–64 copies, and scaling is perfect to 32 copies.
+- Run times, 20 000-step training window:
+  - `mg_run`: 25 s alone, 30.5 s with 60 running at once;
+  - `mg_op2`: 135 s alone, 149 s with 60 at once.
+- **Optuna:** use a fresh `TPESampler` before every batch, seeded 20261222 + batch index. With one sampler per process, a search resumed from its journal does not repeat the uninterrupted one (`optuna_smoke.py`).
 
 ## ORCA facts (checked 2026-12-24)
 

@@ -2,7 +2,131 @@
 
 One entry per test ID (`simulation_plan.md`, Section 7): date, configuration, outcome (pass, fail, inconclusive, characterization), key numbers, and any discrepancy with the theory or the metrics document. Newest first. Test sources are in `tests/spires/` and `tests/tasks/` (Phase 0) and `tests/linear_model/` (Phase 1); each file's header has its build command. The harness and tasks build with `make` in this folder.
 
-SPIRES state for all entries below: `spires-rl-1.0` at `811d1a0` plus the linear neuron, A1, A2 and A5, which the user committed as `fc80df2` on 2026-12-15. Built with `make CC=gcc`.
+SPIRES state for all entries below: `spires-rl-1.0` at `fc80df2` (`811d1a0` plus the linear neuron, A1, A2 and A5, committed by the user on 2026-12-15). Built with `make CC=gcc` on the laptop, and on ORCA as described in the next entry.
+
+---
+
+## ORCA setup and H1 on ORCA (2026-12-24)
+
+**Setup checks for OP1's platform (plan §5.7, "Platform rule"; DEBT TD12; `handoffs/HANDOFF_orca_setup.md`). Nothing here is an OP1 result.** Scripts: `orca/` (`env.sh`, `build.sbatch`, `h1.sbatch`, `tests.sbatch`, `timing.sbatch`, `optuna_smoke.py` and `.sbatch`; `orca/README.md`). Every job was submitted with the user's approval.
+
+**Outcome: ready.**
+- H1 passes on ORCA, including the new cross-node check.
+- Every test's verdict matches the laptop's.
+- The Optuna replay passes, and resume passes only when the sampler is reseeded every batch.
+
+### Platform, frozen for the phase
+
+| Item | Value |
+|---|---|
+| Nodes | `orcaga01`–`25`: AMD EPYC 9534, 64 cores, 1 thread per core, 4 NUMA nodes, about 570 GB. Two GPU types (Slurm features `l40s` on 01–06, `a30` on 07–25), not used. Login node: Intel Xeon Gold 6542Y, so nothing is built or run there |
+| OS, scheduler | Rocky Linux 9.9, kernel 5.14.0-741; Slurm 25.05.9. Partitions: `short` 4 h, `normal` 1 day, `long` 7 days, `osg` 3 days (the site said 7 and 20 days) |
+| Compiler | gcc 13.4.0 (Spack), flags as the Makefile's, `-O2 -std=c11 -Wall -Wextra` (laptop: gcc 15.2.0) |
+| BLAS / LAPACK | module `openblas/0.3.30-gcc-13.4.0`: single-threaded build, kernels chosen at run time (`DYNAMIC_ARCH`), LAPACKE and CBLAS inside `libopenblas`. No separate `liblapacke`: `~/research/orca_lib/liblapacke.so` links to `libopenblas.so` so `-llapacke` works unchanged (laptop: OpenBLAS 0.3.32 with separate LAPACKE 3.12.1) |
+| Python | `~/venv` on module `python/3.12.12-gcc-13.4.0`: numpy 2.5.2, scipy 1.18.1, Optuna 4.9.0 (laptop: 3.14.4, numpy 2.5.3, scipy 1.18.1, no Optuna) |
+| Code | `ms_research` cloned at 8f5ff18, updated to 87c1a96 for the final build; SPIRES at `fc80df2`, branch `nshamsza/fault-simulations`. Both clean |
+| Build (job 361156, orcaga01) | `libspires.a` sha256 4009b75c0c180a91…, built twice in the job with identical bytes; harness `src_sha` of `mg_run` 7e6737a59bb3bf6b, equal to the laptop's for the same source. Run JSONs: 87c1a96, not dirty |
+
+**A provenance fix found on the way.** Two ORCA builds of the same source gave different `spires_lib_sha` (104c4a391db615a6, then 987a6d177172795b). Rocky's GNU `ar` and `ranlib` 2.35.2 store timestamps and user ids in the archive; the laptop's store zeros. `build.sbatch` now passes `ARFLAGS=rcsD RANLIB="ranlib -D"` (no compiler flag changes; both needed: tested with a two-object archive, plain `ranlib` re-stamps it). The code was unaffected: H1's hashes were the same before and after.
+
+### H1 on ORCA (jobs 360511, 360512 and, after the rebuild, 361157)
+
+**Determinism: pass on every node.**
+
+| Node (feature) | 1 vs 4 threads | Hash of the 14 HASH lines |
+|---|---|---|
+| orcaga04 (`l40s`) | all 14 identical | 83cf187736889207 |
+| orcaga07 (`a30`) | all 14 identical | 83cf187736889207 |
+| orcaga14 (`a30`), after the rebuild | all 14 identical | 83cf187736889207 |
+
+- **Cross-node: pass.** The two node types give identical hashes, line by line, so OP1 jobs may run on any node. Same CPU model and the same CPU-flags fingerprint on all three.
+- **Against the laptop (reported only): all 14 hashes differ,** H1a's construction hashes included (laptop fingerprint fc215ecbf30b6108, laptop `libspires.a` e30dea9e09a8e063). Expected possible; it is why phases don't mix platforms. The test results themselves agree to every printed digit (below).
+
+**Throughput (characterization).** Single process, single thread, spiking unless noted, α = 0.5 (orcaga07; orcaga04 within 0.3%):
+
+| L | 1 input | 8 inputs | 578 inputs |
+|---|---|---|---|
+| 64 | 18 810 steps/s | 18 090 | 12 737 |
+| 256 | 5 508 | 5 455 | 4 845 |
+| 1024 | 1 454 (0.688 ms) | 1 451 (0.689 ms) | 1 398 |
+
+- `FLIF_GL_LINEAR`, L = 1024, 8 inputs: 1 455 steps/s. N-MNIST-shaped (reset every 60 steps, 578 inputs): 16 058.
+- One ORCA core is about 16% slower than one laptop core at L = 1024 (1 451 against 1 738 steps/s).
+
+Under load (k single-threaded copies of spiking, L = 1024, 8 inputs; whole node, `--exclusive`):
+
+| Copies | Per copy, orcaga07 / orcaga04 / orcaga14 (steps/s) | Total (steps/s) | Total ÷ one copy |
+|---|---|---|---|
+| 1 | 1 451 / 1 451 / 1 452 | 1 451 | 1.0 |
+| 16 | 1 451 / 1 451 / 1 451 | 23 214–23 222 | 16.0 |
+| 32 | 1 451 / 1 451 / 1 451 | 46 421–46 425 | 32.0 |
+| 48 | 1 400 / 1 437 / 1 370 | 65 783–68 955 | 45–48 |
+| 60 | 1 270 / 1 304 / 1 243 | 74 603–78 262 | 51–54 |
+| 64 | 1 231 / 1 265 / 1 217 | 77 884–80 978 | 54–56 |
+
+- **Plan §5.7 expected "order 10⁵ steps/s per node"; measured 7.5–8.1 × 10⁴.** Scaling is perfect to 32 copies; at 60 copies each copy runs 10–14% slower.
+- One of 64 copies on orcaga14 ran at 716 steps/s (the others 1 217–1 271), a single outlier, not seen at 60 copies or on the other nodes.
+
+### Tests on ORCA (job 361158, orcaga01, 87c1a96)
+
+**Pass: every verdict matches the laptop's,** judged against a laptop rerun of the same eight scripts at 73c263a on 2026-12-24 (which itself matched the entries below).
+
+| Script | ORCA verdict | Same as the laptop |
+|---|---|---|
+| `run_tk1.sh` | TK1a, TK1b, ridge check, determinism pass; **TK1c fails** (0.5947 against < 0.1; known, DEBT TD3) | yes |
+| `run_fp1.sh` | pass | yes |
+| `run_op2.sh` | H5, OP3 unit, regime unit, replay (0 mismatches), mean-input identity (6.7e-15), golden run pass | yes |
+| `run_ridge_numerics.sh` | 3 of 3 pass | yes |
+| `run_h6.sh` | 6 of 6 rows pass | yes (output identical) |
+| `run_mean_shift.sh` | pass | yes |
+| `tests/linear_model/run_lf1.sh` | pass at all 40 points | yes |
+| `tests/linear_model/run_lf6_lf9.sh` | LF9 passes; **LF6 fails**: Gaussian, het, f = 0.4, N = 1000, seeds 6 and 10 (known, DEBT TD2) | yes |
+
+- **Every simulation result agrees to all printed digits:** TK1c and its two reported variants, every λ choice, the ridge-numerics NRMSE columns, OP2 (g₀·G_DC 0.1876, 300 active neurons, 5.7% γ agreement), OP3, the regime block, LF1's δ*, and the whole LF6 table with its failing seeds.
+- **Differences, all listed:**
+  1. Rounding-error measures, all far inside their limits. Largest changes: the TK1 ridge check at λ = 1e-6, 3.4e-12 → 7.1e-12 (limit 1e-8); the linear control's null weight at the smallest λ, 4.1e-8 → 1.5e-7 (limit 7.9e-4); its prediction difference at the chosen λ, 4.12e-8 → 4.93e-8 (limit 1e-6); LF9 2.6e-14 → 2.3e-14; FP1i 4.4e-16 → 2.2e-16.
+  2. TK1a's reported chaos diagnostic, the first time at which two integrations part by 1e-6: 2864 / 2723 / 2723 on the laptop, 2919 / 2919 / 2920 on ORCA; the reference against itself at rtol 1e-12, 9.4e-11 → 9.2e-11. Reported only; TK1a's judged checks (1.2e-10, order 2.93) are unchanged.
+  3. Wall times.
+
+### Run times for OP1 (job 361316, orcaga14; timing only)
+
+Copies of two probe configs with Stage 1's settings (`orca/timing/t_a1.cfg`, `t_a03.cfg`: `train = 20000`, `lambda = auto`, `fault_fracs = 0`), seeds 1–60, whole node:
+
+| Program | α | Alone | 60 at once: median (max) | Batch of 60, wall |
+|---|---|---|---|---|
+| `mg_run` | 1 | 25.0 s | 30.5 s (30.9) | 31 s |
+| `mg_run` | 0.3 | 25.0 s | 30.7 s (35.8) | 36 s |
+| `mg_op2` | 1 | 135.2 s | 148.9 s (149.8) | 150 s |
+| `mg_op2` | 0.3 | 135.4 s | 149.2 s (156.0) | 156 s |
+
+- On the laptop the same `mg_run` configs took 22.6 and 21.6 s alone.
+- **Stage 1 (Claude's arithmetic):**
+  - the search, 12 batches of 60 `mg_run`: 6–7 min;
+  - the 81-run local grid, as 60 then 21: about 1 min;
+  - at most 10 `mg_op2` at once: about 2.3 min.
+
+  That is **about 10 min of wall time** on one node, plus queueing, and **about 7.1 CPU-hours**. Plan §5.2 says about 4 CPU-hours, from 20 s per run at laptop speed. Draft correction: DEBT TD12.
+
+### Optuna replay and resume (jobs 361809 and 361827, orcaga07)
+
+`orca/optuna_smoke.py`: Stage 1's search on a synthetic objective (a quadratic in the log-scaled knobs over plan §5.2's ranges), no simulations.
+- Settings: TPE, multivariate, constant liar, 40 random startup trials, seed 20261222; 5 synchronous batches of 20, told in trial order; the probe point enqueued as trial 0.
+- Storage: `optuna.storages.JournalStorage(optuna.storages.journal.JournalFileBackend(...))`, Optuna 4.9.0.
+- Every search ran in its own process. Parameters were compared as exact floats.
+
+| Check | One sampler per process, seed 20261222 | Fresh sampler per batch, seed 20261222 + batch index |
+|---|---|---|
+| Replay: two searches, 100 trials | pass | pass |
+| Resume after 1 batch | **FAIL**: differs from trial 20 | pass |
+| Resume after 2 batches | pass | pass |
+| Resume after 3 batches | **FAIL**: differs from trial 60 | pass |
+| Resume after 4 batches | **FAIL**: differs from trial 80 | pass |
+| Control: seed + 1000 shares none of 99 non-enqueued trials | pass | pass |
+
+- **Why.** The TPE sampler keeps two random generators in memory, its startup sampler's and its own, and the journal saves neither. A restarted process starts both from the seed again. Each failure begins at the first trial after the restart.
+- **Why resume after 2 batches passes anyway.** 40 trials is exactly where TPE takes over from the startup trials, so its own generator hasn't drawn yet. The handoff asked for that check only, and the first run (361809) passed both schemes there. Resume after every other boundary was added, with the control, before the verdict.
+- **Consequence for the driver:** the calibration driver must use a fresh sampler per batch, seeded 20261222 + batch index. Then plan §5.2's exact-replay claim holds, also after a resume at a batch boundary.
+- Not tested: resuming from a job killed in the middle of a batch. The journal would then hold unfinished trials, and the driver needs a rule for those.
 
 ---
 

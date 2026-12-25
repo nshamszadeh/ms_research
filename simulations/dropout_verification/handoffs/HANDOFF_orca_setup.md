@@ -4,16 +4,15 @@
 
 **Written:** 2026-12-24 by Claude, in the decisions session, at the user's request ("Let's get orca ready … create a handoff for an agent to work on setting up orca for optuna search and calibration").
 
-**Status (2026-12-24, ORCA setup session): in progress.**
-- **Steps 1–4 done.**
-  - Both repositories cloned on ORCA under `~/research/`, at ms_research 8f5ff18 and SPIRES fc80df2.
-  - Toolchain found, plus the `orca_lib` link.
-  - Built on orcaga01 (job 360311); one run's provenance checked.
-  - Python is `~/venv`.
-  - Details: `ai_usage_logs/2026-12-24.md`, "ORCA setup session".
-- **Step 5 partly done.** `orca/env.sh`, `build.sbatch`, `h1.sbatch` and `README.md` are written. There's no general node template yet: `env.sh` holds the shared part.
-- **Step 6 waiting.** `run_h1.sh` now takes `H1_COPIES`. The user commits; then ORCA pulls and H1 is submitted.
-- The user has given Claude a shell on ORCA (`ssh orca`). Every file transfer and job submission is shown to the user first.
+**Status: DONE (2026-12-24, ORCA setup session).** ORCA is ready for calibration. Results: `RESULTS.md`, "ORCA setup and H1 on ORCA". What the calibration session needs: `handoffs/HANDOFF_calibration_method_D.md`, "ORCA: what is ready". Scripts: `orca/README.md`. Session log: `ms_research/ai_usage_logs/2026-12-24.md`, "ORCA setup session".
+- **What was done differently from the plan below:**
+  - The Optuna resume check was extended from "stop after 2 batches" to every batch boundary, plus a control. Stopping after 2 batches (40 trials) is exactly where TPE takes over from the startup trials, so it can't detect the lost sampler state.
+  - Only the per-batch reseeding scheme passes, so the driver must use it.
+  - The SPIRES build gained `ARFLAGS=rcsD RANLIB="ranlib -D"`.
+  - The timing configs are tracked copies in `orca/timing/`, so the untracked `results/` folder was never copied to ORCA.
+- **Left for the user:**
+  - approve or edit the drafted plan text in DEBT TD12 (measured costs, ORCA facts);
+  - commit this session's files.
 
 **Paths:** relative to `ms_research/simulations/dropout_verification/` (the simulation folder) unless they start with `ms_research/`. The **plan** is `ms_research/technical_documents/fault_theoretical_analysis/simulation_plan.md`.
 
@@ -111,14 +110,14 @@
 
 ## Done when
 
-- [ ] Both repositories on ORCA in the expected layout, with the commits recorded.
-- [ ] SPIRES and the harness built on a compute node; one run JSON's provenance checked.
-- [ ] numpy, scipy and Optuna import; versions recorded.
-- [ ] H1 passes on ORCA, including the cross-node check.
-- [ ] Every test's verdict matches the laptop's (TK1c and LF6 fail, as known).
-- [ ] Run times measured; Stage 1's cost estimated.
-- [ ] The Optuna replay and resume checks pass.
-- [ ] `orca/` scripts, `RESULTS.md`, DEBT TD12 and the calibration handoff updated.
+- [x] Both repositories on ORCA in the expected layout, with the commits recorded.
+- [x] SPIRES and the harness built on a compute node; one run JSON's provenance checked.
+- [x] numpy, scipy and Optuna import; versions recorded.
+- [x] H1 passes on ORCA, including the cross-node check.
+- [x] Every test's verdict matches the laptop's (TK1c and LF6 fail, as known).
+- [x] Run times measured; Stage 1's cost estimated.
+- [x] The Optuna replay and resume checks pass: with a fresh sampler per batch only. With one sampler per process, resume fails after 1, 3 and 4 batches.
+- [x] `orca/` scripts, `RESULTS.md`, DEBT TD12 and the calibration handoff updated.
 
 ## Not in scope
 

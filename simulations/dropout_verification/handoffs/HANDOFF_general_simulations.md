@@ -4,7 +4,7 @@
 
 **Paths:** relative to `ms_research/simulations/dropout_verification/` (the simulation folder) unless they start with `ms_research/`. This file lives in its `handoffs/` subfolder (moved there 2026-12-21; it was `HANDOFF.md` in the simulation folder).
 
-**Last updated:** 2026-12-17, by Claude (session `badb33c4`); paths and pointers updated 2026-12-21.
+**Last updated:** 2026-12-17, by Claude (session `badb33c4`); paths and pointers updated 2026-12-21; ORCA readiness added 2026-12-24 (ORCA setup session).
 
 ## The project in one paragraph
 
@@ -85,6 +85,17 @@ The tasks are Mackey-Glass, N-MNIST and cart-pole, over α = 0.1–1.0 and fault
 
 **Measured:** 0.575 ms per step at N = 400, L = 1024, single-threaded. The laptop delivers only about 7.9 single-core equivalents under full load.
 
+**ORCA is ready for OP1 (2026-12-24; RESULTS "ORCA setup and H1 on ORCA"; `orca/README.md`).**
+- **Code:** both repositories are cloned under `~/research/` on ORCA. They reach it by the user committing and pushing, then `git pull` there.
+- **Environment:** `orca/env.sh` (gcc 13.4.0, OpenBLAS 0.3.30, Python `~/venv` with numpy, scipy and Optuna 4.9.0).
+- **Build:** byte-reproducible; see `orca/build.sbatch`.
+- **H1 passes** on both node types with identical hashes, which differ from the laptop's. One node gives 7.5–8.1 × 10⁴ steps/s, against plan §5.7's expected 10⁵.
+- **Tests:** every verdict matches the laptop's, and every simulation result agrees to all printed digits.
+- **Run times:** `mg_run` 25 s alone, 30.5 s with 60 at once; `mg_op2` 135 s and 149 s. Stage 1 is about 10 min of wall time and 7.1 CPU-hours.
+- **Optuna:** the driver must create a fresh sampler per batch, seeded 20261222 + batch index, or a resumed search won't repeat.
+- **Drafted plan text** with the measured costs and corrected ORCA facts awaits approval in DEBT TD12.
+- **Working on ORCA:** the user may give Claude a shell there (`ssh orca`). Every file transfer and job submission is shown to the user first.
+
 ## Next steps
 
 Milestone: **2027-01-01**, calibration, fault-free gate and pre-registered ranking (plan §1.1).
@@ -98,7 +109,7 @@ Milestone: **2027-01-01**, calibration, fault-free gate and pre-registered ranki
    - Save the configs in `experiments/`, and recheck TK1c at α = 1 (DEBT TD3).
    This is the critical path to Jan 1.
 2. **Then:** run `analysis/mean_shift.py` (done 2026-12-18; RESULTS "Mean-shift prediction tool") on the calibrated configs for M(α), once the user has decided TD19 (post-reset correction, direct-channel mean, f_ref); the PL1 pilot, GT1 and PR1.
-3. **When the user wants it:** a Slurm script to run `run_h1.sh` on one full ORCA node, to settle D15. The user submits jobs. ORCA facts are in the memory note `orca-cluster`. **Update 2026-12-24:** this is now a prerequisite of OP1, which runs on ORCA. It is covered by `handoffs/HANDOFF_orca_setup.md`.
+3. **When the user wants it:** a Slurm script to run `run_h1.sh` on one full ORCA node, to settle D15. The user submits jobs. ORCA facts are in `orca/README.md` (checked on ORCA 2026-12-24; the site was wrong about partitions and gcc). **Update 2026-12-24:** this is now a prerequisite of OP1, which runs on ORCA. It is covered by `handoffs/HANDOFF_orca_setup.md`. **Done 2026-12-24:** H1 passes on ORCA (see "Where things stand"). D15 itself, the MS1 platform, is still open (DEBT TD12), but ORCA's measured throughput puts cart-pole at about 1.9 node-days at L = 1024.
 
 Also outstanding:
 - TK2 (N-MNIST) and TK3 (cart-pole) pipelines. FP1 is done.
