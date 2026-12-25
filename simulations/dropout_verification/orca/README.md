@@ -40,6 +40,7 @@ Submit from the simulation folder. Logs go to `orca/logs/` (not tracked).
 |---|---|---|
 | `build.sbatch` | builds SPIRES and the harness on a compute node, then checks one run's provenance | `short`, 8 cores, 30 min |
 | `h1.sbatch` | H1: determinism at 1 and 4 threads, throughput alone and under 1–64 concurrent copies | `short`, whole node (`--exclusive`), 1 h |
+| `tests.sbatch` | the eight test scripts in turn (TK1, FP1, OP2 tooling, ridge numerics, H6, mean shift, LF1, LF6/LF9); refuses to run if `build/` is missing or out of date; ends with one line per script (exit code, wall time). TK1 and LF6/LF9 exit nonzero by design (TK1c, DEBT TD3; LF6, DEBT TD2) | `short`, 32 cores, 1 h |
 
 Build on a compute node, never the login node: the login node is an Intel Xeon, the compute nodes are AMD EPYC 9534, and OpenBLAS picks its kernels for the CPU it runs on.
 
