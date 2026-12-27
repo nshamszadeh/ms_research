@@ -129,7 +129,7 @@ Details and every number: RESULTS "ORCA setup and H1 on ORCA"; `orca/README.md`.
    - **Show no fractional order's task error before this.** No α < 1 runs on the task before G2, except activity-only checks. The gate doesn't change once Stage 3 starts.
 6. **Stage 3, matching α = 0.9 … 0.1** (about 80 CPU-minutes per order, about 12 CPU-hours in all: a laptop estimate at the old window, so requote it from the measured ORCA times once the driver's round structure is known, as plan §5.2 now says). Ask before starting. Reporting after each order is fine; ask the user how often they want updates.
 7. **Stage 4, the report.** Then **gate G4.**
-8. **Stage 5 (OP1c, should):** each order's own optimum by the same search, about 60 CPU-hours and about 10 minutes of wall time per order, as a job array of one node per order. Only if the user wants it. Before it runs, ask about the sampler-seed overlap between neighbouring orders (DEBT TD12, "Open, found while applying the text").
+8. **Stage 5 (OP1c, should):** each order's own optimum by the same search, about 7 CPU-hours and about 10 minutes of wall time per order (about 60 CPU-hours for all nine; plan §5.2, Stage 5; corrected 2026-12-27, the earlier text said "about 60 CPU-hours … per order"), as a job array of one node per order. Only if the user wants it. Before it runs, ask about the sampler-seed overlap between neighbouring orders (DEBT TD12, "Open, found while applying the text").
 
 ## What to expect (from the saved probes, `results/op1_probe_2026-12-18/`)
 

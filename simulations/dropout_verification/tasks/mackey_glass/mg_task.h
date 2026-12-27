@@ -2,7 +2,8 @@
  * mg_op2 (operating point), so both use the same series and segments.
  *
  * Config keys (besides the reservoir's, harness.h): washout (default
- * max(5L, 5000)), train (10000), test (5000), horizon (6), lambda (auto),
+ * max(5L, 5000)), train (20000; 10000 before 2026-12-27), test (5000),
+ * horizon (6), lambda (auto),
  * input_encoding (tanh_shift), mg_h (0.01), mg_discard (1000),
  * mg_x_lo (0.5), mg_x_hi (1.3), fault_fracs (comma list, default "0"),
  * readout_input (0).

@@ -9,11 +9,11 @@
  * all reported so they can be changed without rerunning:
  *   - Window [n0, steps), cut into two halves of floor(T/2) steps; each half
  *     into nb equal batches of floor(T/2 / nb) steps (left-over steps at the
- *     end of each half unused). Judged at nb = 10: 500-step batches at the
- *     Mackey-Glass defaults (10,000-step window), about half of L = 1024, so
- *     correlations longer than a batch may make the error estimate too small.
- *     nb = 5 gives batches of about L but an error estimate from only 5
- *     values. mg_op2 reports nb = 5 and 20 as well.
+ *     end of each half unused). Judged at nb = 10: 1000-step batches at the
+ *     Mackey-Glass defaults (20,000-step window since 2026-12-27; 500-step
+ *     batches with the earlier 10,000), about L = 1024. nb = 5 gives batches
+ *     of about 2L but an error estimate from only 5 values. mg_op2 reports
+ *     nb = 5 and 20 as well.
  *   - Per neuron and half: rate = mean of the batch rates, standard error =
  *     sd(batch rates, n - 1) / sqrt(nb). The halves agree if
  *     |r2 - r1| <= 3 sqrt(se1^2 + se2^2). A neuron silent in the whole window

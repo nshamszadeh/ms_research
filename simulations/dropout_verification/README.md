@@ -49,12 +49,18 @@ tasks/mackey_glass/  mg.{h,c}       Mackey-Glass generator
                      mg_task.{h,c}  series, segments and task config keys (shared)
                      mg_run.c       one (config, seed): readout, then NRMSE at each fault fraction
                      mg_op2.c       one (config, seed): OP2, OP3 and the regime descriptors on the golden run
+                     mg_wo1.c       one (config, seed): WO1 washout convergence, two copies from different starts
                      mg_pick_lambda.py  one lambda per alpha from the calibration seeds' runs
 analysis/            mean_shift.py  predicted mean shift delta*_L(S), its output effect m(S), M(alpha)
                      op1_probe.py   OP1 mapping probe: highest g0*G_DC with the activity rule met (DEBT TD20)
+                     op1_calibrate.py  OP1 method D driver, one subcommand per stage (plan §5.2)
+                     op1_lib.py     method D's rules as pure functions (bands, d, verdicts, matching loop, WO1)
+                     op1_search.py  Stage 1/5 Optuna search: synchronous batches, per-batch reseeding, resume
+                     op1_runner.py  resumable parallel runner: retry once, then a failed run
 tests/spires/        SPIRES-level tests (Phase 0)
 tests/linear_model/  linear-model tests (Phase 1)
 tests/tasks/         task, protocol and harness tests (Phase 0 and 2)
+tests/analysis/      OP1 driver tests on synthetic inputs (no simulation)
 build/, results/     generated; ignored by git (.gitignore)
 ```
 
@@ -107,6 +113,10 @@ Each script runs from its own folder, rebuilds as needed and prints pass or fail
 | `run_ridge_numerics.sh` (`tests/tasks`) | readout solve against an SVD reference on real features; give calibrated configs after OP1 | ~30 s |
 | `run_h6.sh` (`tests/tasks`) | H6: linear neuron's step response against the plan's Appendix A table | ~1 s |
 | `run_mean_shift.sh` (`tests/tasks`) | the mean-shift tool: δ* against LF1's steady states, the whole chain on a linear reservoir; spiking preview reported | ~75 s |
+| `run_wo1.sh` (`tests/tasks`) | the WO1 tool: identical copies give 0, its readout equals `mg_run`'s, both copies have `mg_run`'s hash; T_conv reported on an untuned config | ~2 min |
+| `test_op1.py` (`tests/analysis`) | OP1 driver rules on synthetic inputs: objective and pooling (against `mg_pick_lambda.py`), bands and floors, d, both verdicts, edge, tie-break, matching loop (cap, shifts, retargets, mean switch, F3a, F7), WO1's T_conv, runner retry | ~2 s |
+| `test_op1_driver.py` (`tests/analysis`) | the driver end to end with fake `mg_run`/`mg_op2`/`mg_wo1` programs; Stage 1's part needs Optuna | ~1 min |
+| `test_op1_search.py` (`tests/analysis`) | the Optuna search on a synthetic objective: minimum, replay, resume, killed mid-batch; needs Optuna (ORCA: `orca/op1_tests.sbatch`) | not yet run |
 
 Run any binary directly only with `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1` set. Without them, SPIRES's OpenMP loop spins one thread per core around every step. A one-neuron test that takes 0.15 s ran for over 8 minutes at 2000% CPU before it was stopped.
 

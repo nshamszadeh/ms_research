@@ -6,6 +6,30 @@ SPIRES state for all entries below: `spires-rl-1.0` at `fc80df2` (`811d1a0` plus
 
 ---
 
+## OP1 driver: known-answer tests on synthetic inputs (2026-12-27)
+
+**Tests of the calibration code before any run (plan §5.2, "Known-answer tests before any run"). No simulation was run; nothing here is an OP1 result.** Code: `analysis/op1_lib.py` (method D's rules), `op1_runner.py`, `op1_search.py` (Optuna), `op1_calibrate.py` (the driver), `tasks/mackey_glass/mg_wo1.c` (WO1; builds cleanly, its own checks in `tests/tasks/run_wo1.sh` run simulations and wait for gate G0). Tests: `tests/analysis/`. The implementation choices the plan leaves open are listed in DEBT TD21.
+
+**Laptop: `test_op1.py` passes all 53 checks, `test_op1_driver.py` all 12 (Stage 1's part skipped: no Optuna on the laptop). `test_op1_search.py` not yet run: it needs Optuna, so it runs on ORCA (`orca/op1_tests.sbatch`).**
+
+| Plan's known-answer test | Where | Laptop |
+|---|---|---|
+| Objective extraction and pooling over seeds | `test_op1.py`, objective: sqrt(min over λ of the seed-mean squared NRMSE) by hand; equal to `mg_pick_lambda.py`'s choice and pooled value on the same JSON files | pass |
+| Tolerance with floors | bands: 3σ (n − 1) when wider; 5% of μ_G, 2% of μ_r̄ and 0.005 for *s* when not | pass |
+| Distance d | d = max_k \|x_k − μ_k\|/h_k = 1.2 on a constructed point; on a subset of keys (F3a) | pass |
+| Mean-level switch, both verdicts | seeds on μ pass both; every seed in its band but the rate's 10-seed mean 5 floors off: passes per seed, fails with the mean condition; every miss listed per seed | pass |
+| Edge, cap and stop logic | edge positions 0.97 (log) and 0.02 (linear) flagged, 5.1% not; on a synthetic linear order: matched, bracket shifts counted as rounds, refinement reaching d ≤ 1, an unreachable G stopping at the cap, OP3 failures never matched (F7), retarget recentring the 10-seed mean, an infeasible spread stopping after 2 retargets with all 9 misses, the switch on triggering a retarget the switch off doesn't, F3a | pass |
+| Search finds a known minimum; same-seed replay; resume | `test_op1_search.py` (also: killed during the runs, between tells, and while asking) | not run (needs Optuna) |
+| Pooled objective = `mg_pick_lambda.py` | as above | pass |
+| Crash or non-finite NRMSE retried once, then a failed trial | `test_op1.py`, runner: a crash retried and recovered; two crashes and two non-finite results recorded as failed (no value); resume reuses good JSONs and never reruns a failed one | pass |
+| WO1 (handoff) | identical copies give T_conv 0 and plateau 0; an exponential decay gives its known T_conv (8192 steps); ±30% noise converges only at the last window (a fail) | pass |
+
+- **Driver end to end** (`test_op1_driver.py`, fake `mg_run`, `mg_op2` and `mg_wo1` that write synthetic JSONs): Stage 2 writes the bands, λ, the activity comparison, B's and C's measures, F6 and F9 flags and the fixed-λ reference. Stage 3 matches α = 0.9, writes the config with every header item the plan lists and both verdicts. A rerun makes no new runs. The activity check prints no NRMSE.
+- **One thing the plumbing test caught.** `mg_run` writes the mean rate with 6 significant digits, `mg_op2` its per-neuron rates with 10. So the two activity sources can't be compared for exact equality. The driver now calls them in agreement when the reservoir hash and silent fraction are equal and the mean rates agree to 5 × 10⁻⁶ relative. The earlier check in `run_op2.sh` compared `mg_op2`'s own printed mean rate (also 6 digits) and passed exactly.
+- **Training-window default changed** in `tasks/mackey_glass/mg_task.c` from 10 000 to 20 000 (decided 2026-12-22, DEBT TD5). Every test config without an explicit `train` now gets 20 000: `tk1c_*.cfg`, `td17_*.cfg`, and the configs `run_op2.sh`, `run_mean_shift.sh`, `run_tk1.sh` and the ridge-numerics check use. The FP1 configs set `train = 2000` and are unaffected. **Not rerun yet** (after gate G0); the changed numbers will be recorded here. SPIRES is unchanged, so H1 is not rerun (user, 2026-12-27).
+
+---
+
 ## ORCA setup and H1 on ORCA (2026-12-24)
 
 **Setup checks for OP1's platform (plan §5.7, "Platform rule"; DEBT TD12; `handoffs/HANDOFF_orca_setup.md`). Nothing here is an OP1 result.** Scripts: `orca/` (`env.sh`, `build.sbatch`, `h1.sbatch`, `tests.sbatch`, `timing.sbatch`, `optuna_smoke.py` and `.sbatch`; `orca/README.md`). Every job was submitted with the user's approval.

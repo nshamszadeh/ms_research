@@ -28,7 +28,8 @@ int mg_task_read(hr_kv *kv, const hr_config *c, mg_task *t)
     if (c->num_inputs != 1) { fprintf(stderr, "Mackey-Glass needs num_inputs = 1\n"); return -1; }
     const size_t def_wash = (size_t)(5 * c->L > 5000 ? 5 * c->L : 5000);
     t->wash = (size_t)hr_kv_num(kv, "washout", (double)def_wash);
-    t->Ttr = (size_t)hr_kv_num(kv, "train", 10000);
+    /* 20 000: user decision 2026-12-22 (DEBT.md TD5; was 10 000 until 2026-12-27). */
+    t->Ttr = (size_t)hr_kv_num(kv, "train", 20000);
     t->Tte = (size_t)hr_kv_num(kv, "test", 5000);
     t->hz = (size_t)hr_kv_num(kv, "horizon", 6);
     t->lam_s = hr_kv_str(kv, "lambda", "auto");
