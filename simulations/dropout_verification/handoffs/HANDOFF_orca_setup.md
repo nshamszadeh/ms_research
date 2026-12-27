@@ -11,8 +11,8 @@
   - The SPIRES build gained `ARFLAGS=rcsD RANLIB="ranlib -D"`.
   - The timing configs are tracked copies in `orca/timing/`, so the untracked `results/` folder was never copied to ORCA.
 - **Left for the user:**
-  - approve or edit the drafted plan text in DEBT TD12 (measured costs, ORCA facts);
-  - commit this session's files.
+  - ~~approve or edit the drafted plan text in DEBT TD12~~: approved and applied 2026-12-25;
+  - commit this session's files (done 2026-12-25, c0cf396).
 
 **Paths:** relative to `ms_research/simulations/dropout_verification/` (the simulation folder) unless they start with `ms_research/`. The **plan** is `ms_research/technical_documents/fault_theoretical_analysis/simulation_plan.md`.
 

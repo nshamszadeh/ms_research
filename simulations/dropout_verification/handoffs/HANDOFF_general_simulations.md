@@ -4,7 +4,7 @@
 
 **Paths:** relative to `ms_research/simulations/dropout_verification/` (the simulation folder) unless they start with `ms_research/`. This file lives in its `handoffs/` subfolder (moved there 2026-12-21; it was `HANDOFF.md` in the simulation folder).
 
-**Last updated:** 2026-12-17, by Claude (session `badb33c4`); paths and pointers updated 2026-12-21; ORCA readiness added 2026-12-24 (ORCA setup session).
+**Last updated:** 2026-12-17, by Claude (session `badb33c4`); paths and pointers updated 2026-12-21; ORCA readiness added 2026-12-24 (ORCA setup session); plan update noted 2026-12-25.
 
 ## The project in one paragraph
 
@@ -93,7 +93,7 @@ The tasks are Mackey-Glass, N-MNIST and cart-pole, over α = 0.1–1.0 and fault
 - **Tests:** every verdict matches the laptop's, and every simulation result agrees to all printed digits.
 - **Run times:** `mg_run` 25 s alone, 30.5 s with 60 at once; `mg_op2` 135 s and 149 s. Stage 1 is about 10 min of wall time and 7.1 CPU-hours.
 - **Optuna:** the driver must create a fresh sampler per batch, seeded 20261222 + batch index, or a resumed search won't repeat.
-- **Drafted plan text** with the measured costs and corrected ORCA facts awaits approval in DEBT TD12.
+- **Plan updated 2026-12-25** with the measured costs, the corrected ORCA facts and the per-batch reseeding (DEBT TD12).
 - **Working on ORCA:** the user may give Claude a shell there (`ssh orca`). Every file transfer and job submission is shown to the user first.
 
 ## Next steps

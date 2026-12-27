@@ -105,7 +105,7 @@ Copies of two probe configs with Stage 1's settings (`orca/timing/t_a1.cfg`, `t_
   - the 81-run local grid, as 60 then 21: about 1 min;
   - at most 10 `mg_op2` at once: about 2.3 min.
 
-  That is **about 10 min of wall time** on one node, plus queueing, and **about 7.1 CPU-hours**. Plan §5.2 says about 4 CPU-hours, from 20 s per run at laptop speed. Draft correction: DEBT TD12.
+  That is **about 10 min of wall time** on one node, plus queueing, and **about 7.1 CPU-hours**. Plan §5.2 said about 4 CPU-hours, from 20 s per run at laptop speed. Corrected in the plan 2026-12-25 (DEBT TD12).
 
 ### Optuna replay and resume (jobs 361809 and 361827, orcaga07)
 
