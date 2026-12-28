@@ -141,7 +141,7 @@ def stage1(args):
             evaluated[L.key_of(p)] = {"params": p, "objective": o}
             vals.append(None if o is None else o["value"])
         print(f"batch {b}: {sum(v is not None for v in vals)}/{len(vals)} trials valued; "
-              f"best so far {min((v for v in vals if v is not None), default=float('nan')):.4f}", flush=True)
+              f"best in this batch {min((v for v in vals if v is not None), default=float('nan')):.4f}", flush=True)
         return vals
 
     journal = os.path.join(st.root, "stage1", "stage1.journal")

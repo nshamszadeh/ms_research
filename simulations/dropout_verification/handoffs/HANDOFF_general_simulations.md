@@ -85,6 +85,8 @@ The tasks are Mackey-Glass, N-MNIST and cart-pole, over α = 0.1–1.0 and fault
 
 **Measured:** 0.575 ms per step at N = 400, L = 1024, single-threaded. The laptop delivers only about 7.9 single-core equivalents under full load.
 
+**OP1 (calibration) as of 2026-12-28 (`handoffs/HANDOFF_calibration_method_D.md`, Status).** The method D driver is written and tested (laptop and ORCA). Gate G0 is half done: washout, WO1, seeds and Stage 1's settings decided; the rest is open. Stage 1 ran on ORCA (job 377347) and stopped at F1: the lowest validation error (0.092) sits at the top of the `input_strength` range in a high-rate regime (0.32 spikes per step). The user decides next what to do about the edge (RESULTS, top entry; DEBT TD21), and has asked how well the six-step horizon suits a long-memory study (DEBT TD5, "Literature check").
+
 **ORCA is ready for OP1 (2026-12-24; RESULTS "ORCA setup and H1 on ORCA"; `orca/README.md`).**
 - **Code:** both repositories are cloned under `~/research/` on ORCA. They reach it by the user committing and pushing, then `git pull` there.
 - **Environment:** `orca/env.sh` (gcc 13.4.0, OpenBLAS 0.3.30, Python `~/venv` with numpy, scipy and Optuna 4.9.0).

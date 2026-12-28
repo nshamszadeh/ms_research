@@ -6,6 +6,33 @@ SPIRES state for all entries below: `spires-rl-1.0` at `fc80df2` (`811d1a0` plus
 
 ---
 
+## OP1 Stage 1 (α = 1 reference search): stopped at F1, best trial on the `input_strength` edge (2026-12-28)
+
+**OP1, Stage 1, Mackey-Glass, α = 1. Outcome: stopped for the user (F1); no reference chosen.** ORCA job 377347 (orcaga17, whole node, `short`), ms_research ee79787 clean, SPIRES fc80df2 clean, `libspires.a` sha 4009b75c (the H1 build's); after build 377345 and driver tests 377346 (all pass), chained on both. Settings as approved at G0 on 2026-12-28 (plan §5.2, Stage 1): ranges `spectral_radius` [0.05, 8] log, `input_strength` [0.05, 20] log, `bias` [−0.30, 0.50]; TPE, 100 random trials, 960 trials in 48 batches of 20, sampler seed 20261222 + batch; seeds 10001–10003; washout 5120, train 20 000; objective the pooled validation NRMSE (no test NRMSE used or shown). Wall time 38 min 42 s; exit 3 (Slurm shows FAILED, which is how a stop for the user appears). Results in `results/op1/mackey_glass/stage1/` on ORCA (summary, journal, 2 880 run JSONs); not copied to the laptop.
+
+- **All 960 trials valued; none failed.** Pooled validation NRMSE: best 0.0923, quartiles 0.103 / 0.129 / 0.176, worst 1.06. The enqueued probe point (1.5, 2.5, 0.11) scored 0.224, rank 788 of 960.
+- **Best trial 357: `spectral_radius` 3.742, `input_strength` 19.83, `bias` 0.172, at position 0.999 of the `input_strength` range: F1.** The local grid and tie-break were not run (the driver stops at F1).
+- **The error falls steadily with `input_strength` up to the range's end.** Best per band of `input_strength`: 0.27 at 1–2, 0.19 at 2–4, 0.13 at 4–8, 0.11 at 8–12, 0.100 at 12–16, 0.092 at 16–20. TPE put 454 of the 960 trials in 16–20. The 15 best trials all have `input_strength` 18.9–20.0 and `spectral_radius` 3.2–4.5, over a wide `bias` range (0.10–0.32), within 0.0923–0.0940.
+- **Activity at the best trials (training window, mean of seeds 10001–10003): mean rate 0.32–0.34 spikes per step, silent 4–7%.** That is about twice the plan's upper rate edge (0.15) and three times the onset of mean-driven firing (about 0.10; RESULTS "Candidate activity rules"). So the lowest-error region is a strongly input-driven, high-rate regime.
+- **This contradicts part of the justification added to the plan's "Ranges" bullet the same day.** That text says points far beyond the old ends "are expected to fail the activity targets, and trials spent there are wasted". They do have high rates, but they have the best validation error, and Stage 1's objective doesn't consider activity. The sentence needs correcting (DEBT TD21).
+- **Error against activity (read-only check of the saved runs, 2026-12-28, user: "Run the read-only check on ORCA now").** Best pooled validation NRMSE among trials whose mean rate is at most a cap on every search seed:
+
+  | rate cap | trials | best NRMSE | at (`spectral_radius`, `input_strength`, `bias`) | mean rate |
+  |---|---|---|---|---|
+  | 0.10 | 60 | 0.256 | 1.81, 5.42, −0.167 | 0.094 |
+  | 0.15 | 73 | 0.224 | 1.50, 2.50, 0.110 (the enqueued probe point) | 0.145 |
+  | 0.20 | 86 | 0.167 | 2.38, 15.7, −0.249 | 0.193 |
+  | 0.25 | 124 | 0.125 | 2.43, 10.4, 0.048 | 0.242 |
+  | 0.30 | 242 | 0.098 | 3.71, 19.9, 0.000 | 0.285 |
+  | none | 960 | 0.092 | 3.74, 19.8, 0.172 | 0.318 |
+
+  - The rate is not hard-capped: `t_ref` is 0, and the highest mean rate in the 2 880 runs is 0.42 (median 0.32, 90th percentile 0.37). 558 of the 960 trials have mean rates of 0.30–0.36.
+  - **At the same mean rate, the error depends on `input_strength`, not on the rate.** At rates 0.30–0.36 the best NRMSE is 0.64 with `input_strength` below 0.5 (reached through a high `bias`, 0.47), 0.39 at 0.5–2, 0.14 at 2–8, 0.100 at 8–16, 0.092 at 16–20. The same ordering holds at rates 0.10–0.15 and 0.20–0.25.
+  - **With `input_strength` ≥ 16, `bias` and `spectral_radius` matter little:** best NRMSE 0.092–0.095 for every `bias` band from −0.1 to 0.5, and 0.092–0.093 for `spectral_radius` 2.5–8 (0.104 at 1.5–2.5, 0.134 at 0.5–1.5, 0.21 below 0.5). The best trial's positions in its ranges: `spectral_radius` 0.85 (log), `bias` 0.59, `input_strength` 0.999 (log); only `input_strength` is at an edge.
+- Minor: the per-batch log line said "best so far" but printed the best of that batch only; relabelled "best in this batch" in `op1_calibrate.py` (not yet on ORCA).
+
+---
+
 ## OP1 driver: known-answer tests on synthetic inputs (2026-12-27)
 
 **Tests of the calibration code before any run (plan §5.2, "Known-answer tests before any run"). No simulation was run; nothing here is an OP1 result.** Code: `analysis/op1_lib.py` (method D's rules), `op1_runner.py`, `op1_search.py` (Optuna), `op1_calibrate.py` (the driver), `tasks/mackey_glass/mg_wo1.c` (WO1; builds cleanly, its own checks in `tests/tasks/run_wo1.sh` run simulations and wait for gate G0). Tests: `tests/analysis/`. The implementation choices the plan leaves open are listed in DEBT TD21.
