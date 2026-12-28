@@ -44,7 +44,7 @@ check(ro["bias"] == r["readout"]["bias"] and f"{ro['w_norm']:.6g}" == f"{r['read
 check(w["reservoir_hash"] == w["reservoir_hash_B"] == r["reservoir_hash"], "WO1 copies have mg_run's reservoir hash")
 v = L.wo1_verdict([w])
 for x in v["rows"]:
-    print(f"report: {x['measure']:<4} T_conv {x['T_conv']} (upper reading {x['T_conv_upper']}), plateau {x['plateau']:.4g}")
+    print(f"report: {x['measure']:<4} T_conv {x['T_conv']} (one-sided, decides; two-sided {x['T_conv_two_sided']}), plateau {x['plateau']:.4g}")
 print(f"report: prefix {w['wo1']['prefix_steps']} steps from x_hist {w['wo1']['prefix_x_hist']:.6f}; "
       f"{w['wo1']['n_windows']} windows of {w['wo1']['window']}, {w['wo1']['dropped_tail_steps']} tail steps dropped")
 sys.exit(1 if bad else 0)

@@ -4,8 +4,9 @@ Synchronous batches: ask a whole batch, evaluate it, tell the results in
 trial order, then ask the next. A fresh TPESampler is made before every batch,
 seeded seed + batch index, because Optuna's journal does not save the
 sampler's random state (RESULTS "ORCA setup and H1 on ORCA", job 361827).
-Settings (plan §5.2; PROPOSED, D1d): TPE, multivariate, constant liar, 40
-random startup trials, seed 20261222, 12 batches of 20; the probe point
+Settings (plan §5.2; D1d, Stage 1's set at gate G0 on 2026-12-28): TPE,
+multivariate, constant liar, 100 random startup trials (40 before G0), seed
+20261222, 48 batches of 20 (12 before G0; op1_lib.N_BATCHES); the probe point
 enqueued as trial 0 in Stage 1, nothing enqueued in Stage 5.
 
 Each trial carries the user attribute `batch`. Resume rules (the plan leaves

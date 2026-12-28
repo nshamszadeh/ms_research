@@ -320,7 +320,7 @@ def stage2(args):
           else f"activity sources DIFFER: {da}")
     print(f"WO1: {'pass' if wv['pass'] else 'FAIL'}")
     for r in wv["rows"]:
-        print(f"  seed {r['seed']} {r['measure']:<4} T_conv {r['T_conv']} (upper reading {r['T_conv_upper']}),"
+        print(f"  seed {r['seed']} {r['measure']:<4} T_conv {r['T_conv']} (one-sided, decides; two-sided {r['T_conv_two_sided']}),"
               f" plateau {r['plateau']:.4g}  {'pass' if r['pass'] else 'FAIL'}")
     stop = []
     if mostly_mean or accept_miss:
@@ -446,8 +446,8 @@ def main():
     s1.add_argument("--search-seeds", type=int, nargs="+", default=list(L.SEARCH_SEEDS))
     s1.add_argument("--sampler-seed", type=int, default=20261222)
     s1.add_argument("--batch", type=int, default=20)
-    s1.add_argument("--batches", type=int, default=12)
-    s1.add_argument("--n-startup", type=int, default=40)
+    s1.add_argument("--batches", type=int, default=L.N_BATCHES)
+    s1.add_argument("--n-startup", type=int, default=L.N_STARTUP)
     s1.add_argument("--no-enqueue", action="store_true")
     s1.add_argument("--edge-frac", type=float, default=L.EDGE_FRAC)
     s1.add_argument("--grid-factor", type=float, default=L.GRID_FACTOR)

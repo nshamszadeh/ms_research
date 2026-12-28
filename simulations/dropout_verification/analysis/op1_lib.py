@@ -25,9 +25,13 @@ KNOBS = ("spectral_radius", "input_strength", "bias")
 STATS = ("rate", "silent", "G")
 
 # Stage 1 (plan §5.2, Stage 1 step 1): (low, high, log-scaled), alpha = 1 units.
-RANGES = {"spectral_radius": (0.1, 5.0, True),
-          "input_strength": (0.1, 12.0, True),
-          "bias": (-0.15, 0.30, False)}
+# Widened at gate G0, 2026-12-28 (user approved), from (0.1, 5), (0.1, 12),
+# (-0.15, 0.30); not wider because activity fails the targets far out (plan
+# §5.2, Stage 1, "Ranges").
+RANGES = {"spectral_radius": (0.05, 8.0, True),
+          "input_strength": (0.05, 20.0, True),
+          "bias": (-0.30, 0.50, False)}
+N_BATCHES, N_STARTUP = 48, 100                            # G0, 2026-12-28 (was 12, 40)
 PROBE_POINT = {"spectral_radius": 1.5, "input_strength": 2.5, "bias": 0.11}
 SEARCH_SEEDS = (10001, 10002, 10003)                     # PROPOSED (TD21(b))
 CAL_SEEDS = tuple(range(10001, 10011))                   # PROPOSED (TD21(b))
@@ -478,20 +482,25 @@ def tconv(m, window=WO1_WINDOW, n_plateau=WO1_PLATEAU, tol=WO1_TOL, mode="both")
 
 
 def wo1_verdict(wo1_jsons, washout=LENGTHS["washout"], n_plateau=WO1_PLATEAU, tol=WO1_TOL):
-    """Per seed and measure: T_conv (both modes) and plateau; pass if T_conv
-    (mode 'both', the plan's wording) <= washout for every seed and measure.
-    The 'upper' reading is reported alongside."""
+    """Per seed and measure: T_conv under both readings and the plateau.
+    Pass if T_conv under the one-sided reading (mode 'upper': at most 10%
+    above the plateau) <= washout for every seed and measure; the two-sided
+    reading (mode 'both', the plan's wording before 2026-12-28) is reported
+    alongside and decides nothing. User, gate G0, 2026-12-28: "Use the
+    one-sided reading for pass/fail, but record the two-sided reading as
+    well" (DEBT TD5)."""
     rows, ok_all = [], True
     for j in wo1_jsons:
         w = j["wo1"]
         for meas in ("rate", "V", "y"):
-            t, P = tconv(w[meas], w["window"], n_plateau, tol, "both")
-            tu, _ = tconv(w[meas], w["window"], n_plateau, tol, "upper")
+            t, P = tconv(w[meas], w["window"], n_plateau, tol, "upper")
+            tb, _ = tconv(w[meas], w["window"], n_plateau, tol, "both")
             ok = t is not None and t <= washout
             ok_all &= ok
-            rows.append({"seed": j["seed"], "measure": meas, "T_conv": t, "T_conv_upper": tu,
+            rows.append({"seed": j["seed"], "measure": meas, "T_conv": t, "T_conv_two_sided": tb,
                          "plateau": P, "pass": ok})
-    return {"rows": rows, "pass": ok_all, "washout": washout, "tol": tol, "n_plateau": n_plateau}
+    return {"rows": rows, "pass": ok_all, "washout": washout, "tol": tol, "n_plateau": n_plateau,
+            "pass_reading": "one-sided (at most tol above the plateau)"}
 
 
 # ---------------------------------------------------------------- configs

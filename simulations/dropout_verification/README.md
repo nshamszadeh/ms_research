@@ -116,7 +116,7 @@ Each script runs from its own folder, rebuilds as needed and prints pass or fail
 | `run_wo1.sh` (`tests/tasks`) | the WO1 tool: identical copies give 0, its readout equals `mg_run`'s, both copies have `mg_run`'s hash; T_conv reported on an untuned config | ~2 min |
 | `test_op1.py` (`tests/analysis`) | OP1 driver rules on synthetic inputs: objective and pooling (against `mg_pick_lambda.py`), bands and floors, d, both verdicts, edge, tie-break, matching loop (cap, shifts, retargets, mean switch, F3a, F7), WO1's T_conv, runner retry | ~2 s |
 | `test_op1_driver.py` (`tests/analysis`) | the driver end to end with fake `mg_run`/`mg_op2`/`mg_wo1` programs; Stage 1's part needs Optuna | ~1 min |
-| `test_op1_search.py` (`tests/analysis`) | the Optuna search on a synthetic objective: minimum, replay, resume, killed mid-batch; needs Optuna (ORCA: `orca/op1_tests.sbatch`) | not yet run |
+| `test_op1_search.py` (`tests/analysis`) | the Optuna search on a synthetic objective: minimum, replay, resume, killed mid-batch; needs Optuna (ORCA: `orca/op1_tests.sbatch`) | under 1 min on ORCA (whole job 376164: 1 min) |
 
 Run any binary directly only with `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1` set. Without them, SPIRES's OpenMP loop spins one thread per core around every step. A one-neuron test that takes 0.15 s ran for over 8 minutes at 2000% CPU before it was stopped.
 

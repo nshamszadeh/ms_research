@@ -10,7 +10,17 @@ SPIRES state for all entries below: `spires-rl-1.0` at `fc80df2` (`811d1a0` plus
 
 **Tests of the calibration code before any run (plan §5.2, "Known-answer tests before any run"). No simulation was run; nothing here is an OP1 result.** Code: `analysis/op1_lib.py` (method D's rules), `op1_runner.py`, `op1_search.py` (Optuna), `op1_calibrate.py` (the driver), `tasks/mackey_glass/mg_wo1.c` (WO1; builds cleanly, its own checks in `tests/tasks/run_wo1.sh` run simulations and wait for gate G0). Tests: `tests/analysis/`. The implementation choices the plan leaves open are listed in DEBT TD21.
 
-**Laptop: `test_op1.py` passes all 53 checks, `test_op1_driver.py` all 12 (Stage 1's part skipped: no Optuna on the laptop). `test_op1_search.py` not yet run: it needs Optuna, so it runs on ORCA (`orca/op1_tests.sbatch`).**
+**Laptop: `test_op1.py` passes all 53 checks, `test_op1_driver.py` all 12 (Stage 1's part skipped: no Optuna on the laptop).**
+
+**ORCA (job 376164, orcaga01, ms_research 83fa4a7 clean, SPIRES fc80df2 clean, Optuna 4.9.0; submitted with the user's approval): all pass, 81 checks in 1 minute.** `test_op1.py` 53, `test_op1_driver.py` 15 (Stage 1's three included), `test_op1_search.py` 13:
+- **Minimum:** the full search (12 batches of 20) found the synthetic optimum to within 0.006 (bias), 0.012 (input_strength) and 0.004 (spectral_radius) of the range widths (log widths for the log-scaled knobs). The tolerance was 0.05.
+- Trial 0 is the enqueued probe point. The 3 trials with bias > 0.27 (the synthetic "failed runs") were told FAIL, with no value.
+- **Replay:** two searches with the same seed asked identical parameters (exact floats), and the 5-batch search equals the first 100 trials of the 12-batch one.
+- **Resume:** identical after stopping at each of 1–4 complete batches; after a job killed during the runs (20 trials asked, none told); after one killed after 7 of 20 tells; and after one killed while asking (7 of 20 asked: discarded as FAIL, the batch asked again).
+- **Control:** another seed shares none of 99 non-enqueued trials.
+- **Stage 1 end to end** (fake programs, 3 batches of 6): search, local grid, tie-break and reference config written; a rerun resumes from the journal and reproduces the trials.
+
+Not yet run: `tests/tasks/run_wo1.sh` (simulations; after gate G0).
 
 | Plan's known-answer test | Where | Laptop |
 |---|---|---|
@@ -19,10 +29,10 @@ SPIRES state for all entries below: `spires-rl-1.0` at `fc80df2` (`811d1a0` plus
 | Distance d | d = max_k \|x_k − μ_k\|/h_k = 1.2 on a constructed point; on a subset of keys (F3a) | pass |
 | Mean-level switch, both verdicts | seeds on μ pass both; every seed in its band but the rate's 10-seed mean 5 floors off: passes per seed, fails with the mean condition; every miss listed per seed | pass |
 | Edge, cap and stop logic | edge positions 0.97 (log) and 0.02 (linear) flagged, 5.1% not; on a synthetic linear order: matched, bracket shifts counted as rounds, refinement reaching d ≤ 1, an unreachable G stopping at the cap, OP3 failures never matched (F7), retarget recentring the 10-seed mean, an infeasible spread stopping after 2 retargets with all 9 misses, the switch on triggering a retarget the switch off doesn't, F3a | pass |
-| Search finds a known minimum; same-seed replay; resume | `test_op1_search.py` (also: killed during the runs, between tells, and while asking) | not run (needs Optuna) |
+| Search finds a known minimum; same-seed replay; resume | `test_op1_search.py` (also: killed during the runs, between tells, and while asking) | needs Optuna; **pass on ORCA** (job 376164) |
 | Pooled objective = `mg_pick_lambda.py` | as above | pass |
 | Crash or non-finite NRMSE retried once, then a failed trial | `test_op1.py`, runner: a crash retried and recovered; two crashes and two non-finite results recorded as failed (no value); resume reuses good JSONs and never reruns a failed one | pass |
-| WO1 (handoff) | identical copies give T_conv 0 and plateau 0; an exponential decay gives its known T_conv (8192 steps); ±30% noise converges only at the last window (a fail) | pass |
+| WO1 (handoff) | identical copies give T_conv 0 and plateau 0; an exponential decay gives its known T_conv (8192 steps); ±30% noise converges only at the last window under both readings (a fail); added 2026-12-28 after the G0 decision: late dips below the plateau fail only the two-sided reading, and the verdict follows the one-sided one (laptop: `test_op1.py` 55 of 55, `test_op1_driver.py` 12 of 12). After Stage 1's settings changed at G0 the same day (wider ranges, 48 batches, 100 random trials): `test_op1.py` 56 of 56 (new check: the approved settings; the edge-rule checks now use fixed test ranges), `test_op1_driver.py` 12 of 12 | pass |
 
 - **Driver end to end** (`test_op1_driver.py`, fake `mg_run`, `mg_op2` and `mg_wo1` that write synthetic JSONs): Stage 2 writes the bands, λ, the activity comparison, B's and C's measures, F6 and F9 flags and the fixed-λ reference. Stage 3 matches α = 0.9, writes the config with every header item the plan lists and both verdicts. A rerun makes no new runs. The activity check prints no NRMSE.
 - **One thing the plumbing test caught.** `mg_run` writes the mean rate with 6 significant digits, `mg_op2` its per-neuron rates with 10. So the two activity sources can't be compared for exact equality. The driver now calls them in agreement when the reservoir hash and silent fraction are equal and the mean rates agree to 5 × 10⁻⁶ relative. The earlier check in `run_op2.sh` compared `mg_op2`'s own printed mean rate (also 6 digits) and passed exactly.

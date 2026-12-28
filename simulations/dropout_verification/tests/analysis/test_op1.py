@@ -151,7 +151,11 @@ def t_verdicts():
 # ------------------------------------------------------------ Stage 1 rules
 
 def t_stage1_rules():
-    R = L.RANGES
+    want = {"spectral_radius": (0.05, 8.0, True), "input_strength": (0.05, 20.0, True), "bias": (-0.30, 0.50, False)}
+    check(L.RANGES == want and (L.N_BATCHES, L.N_STARTUP) == (48, 100),
+          "Stage 1 settings: the ranges, 48 batches and 100 random trials approved at G0 (2026-12-28)")
+    # The edge-rule checks below use fixed test ranges (the pre-G0 ones), not L.RANGES.
+    R = {"spectral_radius": (0.1, 5.0, True), "input_strength": (0.1, 12.0, True), "bias": (-0.15, 0.30, False)}
     p = {"spectral_radius": 5.0 * (0.1 / 5.0) ** 0.03, "input_strength": 1.0, "bias": -0.15 + 0.02 * 0.45}
     hits = L.edge_hits(p, R)
     check([(h[0], h[1]) for h in hits] == [("spectral_radius", "high"), ("bias", "low")]
@@ -299,12 +303,25 @@ def t_wo1():
     check(abs(P - P0) < 1e-6 and t == want_t, f"WO1: exponential decay gives the known T_conv ({t} vs {want_t})")
     t2, _ = L.tconv(m, win, 5, 0.1, "both")
     check(t2 == want_t, f"WO1: same T_conv under the two-sided reading for a monotone decay ({t2})")
-    # +-30% alternation: the plateau (median of the last 5) is the low value; by the plan's literal
-    # wording T_conv is then the last window (both readings), far beyond the washout: a fail.
+    # +-30% alternation: the plateau (median of the last 5) is the low value, so the high windows
+    # are 1.86 P; T_conv is then the last window under BOTH readings, far beyond the washout: a fail.
+    # The one-sided reading forgives only dips below the plateau, not swings above it.
     noisy = [0.05 * (1 + (0.3 if w % 2 else -0.3)) for w in range(49)]
     tb, tu = L.tconv(noisy, mode="both")[0], L.tconv(noisy, mode="upper")[0]
     check(tb == 48 * 512 and tu == 48 * 512,
           f"WO1: +-30% fluctuation about the plateau converges only at the last window ({tb}, {tu}): fails")
+    # Late dips below the plateau: the two-sided reading fails, the one-sided reading passes,
+    # and the verdict follows the one-sided reading (user, G0, 2026-12-28).
+    dips = [0.05 + math.exp(-w * 512 / 300.0) for w in range(49)]
+    for w in (30, 38):
+        dips[w] = 0.03
+    want_d = next(w for w in range(49) if all(x <= 1.1 * 0.05 for x in dips[w:])) * 512
+    tb, tu = L.tconv(dips, mode="both")[0], L.tconv(dips, mode="upper")[0]
+    check(tu == want_d <= 5120 and tb == 39 * 512,
+          f"WO1: dips below the plateau fail only the two-sided reading (one-sided {tu}, two-sided {tb})")
+    vd = L.wo1_verdict([{"seed": 2, "wo1": {"window": 512, "rate": dips, "V": dips, "y": dips}}], washout=5120)
+    check(vd["pass"] and all(r["T_conv"] == tu and r["T_conv_two_sided"] == tb for r in vd["rows"]),
+          "WO1 verdict: pass/fail on the one-sided reading, two-sided recorded")
     bump = [0.05] * 40 + [0.2] + [0.05] * 8
     check(L.tconv(bump)[0] == 41 * 512, "WO1: a late excursion moves T_conv past it")
     j = {"seed": 1, "wo1": {"window": 512, "rate": [0.0] * 49, "V": m, "y": [None] + [0.0] * 48}}
