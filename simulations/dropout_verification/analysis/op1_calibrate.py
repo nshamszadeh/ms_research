@@ -144,25 +144,38 @@ def stage1(args):
               f"best in this batch {min((v for v in vals if v is not None), default=float('nan')):.4f}", flush=True)
         return vals
 
+    ranges = stage1_ranges(args.range)
     journal = os.path.join(st.root, "stage1", "stage1.journal")
     os.makedirs(os.path.dirname(journal), exist_ok=True)
-    study = S.search(journal, "op1_stage1_mg", L.RANGES, evaluate_batch, seed=args.sampler_seed,
+    imported = None
+    if args.import_trials:                            # fallback F1: widened search
+        src = os.path.abspath(args.import_trials)
+        if os.path.commonpath([src, st.root]) == st.root:
+            raise SystemExit("--import-trials must come from another results folder (it is never modified)")
+        old = json.load(open(src))
+        if tuple(old["seeds"]) != seeds:
+            raise SystemExit(f"imported search used seeds {old['seeds']}, this one {list(seeds)}")
+        n = S.import_trials(journal, "op1_stage1_mg", ranges, old["trials"], src)
+        imported = {"from": src, "sha1": hashlib.sha1(open(src, "rb").read()).hexdigest(),
+                    "n_imported": n, "their_ranges": old["ranges"]}
+        print(f"imported {n} trials from {src}; ranges now {ranges}", flush=True)
+    study = S.search(journal, "op1_stage1_mg", ranges, evaluate_batch, seed=args.sampler_seed,
                      batch=args.batch, n_batches=args.batches, n_startup=args.n_startup,
                      enqueue=None if args.no_enqueue else L.PROBE_POINT)
     recs = S.trial_records(study)
     for r in recs:                                    # objectives of trials evaluated earlier
         k = L.key_of(r["params"])
-        if k not in evaluated:
+        if k not in evaluated and "imported" not in r:   # imported: runs live in the source folder
             evaluated[k] = {"params": r["params"], "objective": objective_of(st.mg_runs(sub, 1.0, [r["params"]], seeds)[k])}
     valued = [r for r in recs if r["value"] is not None]
     if not valued:
         raise SystemExit("no trial has a value")
     best = min(valued, key=lambda r: r["value"])
     summary = {"stage": 1, "provenance": provenance(args), "seeds": seeds,
-               "ranges": L.RANGES, "n_trials": len(recs), "n_failed": len(recs) - len(valued),
+               "ranges": ranges, "imported": imported, "n_trials": len(recs), "n_failed": len(recs) - len(valued),
                "trials": recs, "best_trial": best, "runner_failures": st.R.failures,
                "objective_spread": L.spread_summary([r["value"] for r in recs])}
-    hits = L.edge_hits(best["params"], L.RANGES, args.edge_frac)
+    hits = L.edge_hits(best["params"], ranges, args.edge_frac)
     summary["edge_hits"] = hits
     print(f"\nbest trial {best['number']}: {fmt(best['params'])}, pooled validation NRMSE {best['value']:.4f}")
     if hits:
@@ -222,6 +235,22 @@ def stage1(args):
     dump(os.path.join(st.root, "stage1", "stage1_summary.json"), summary)
     print(f"\nreference: {fmt(choice['params'])} -> {summary['reference_cfg']}")
     return 0
+
+
+def stage1_ranges(overrides):
+    """L.RANGES with each `KNOB=LO,HI` override applied (fallback F1: widening
+    needs the user's approval). Keeps each knob's log/linear scale."""
+    ranges = dict(L.RANGES)
+    for o in overrides or ():
+        k, _, v = o.partition("=")
+        if k not in ranges:
+            raise SystemExit(f"--range: unknown knob {k!r}")
+        lo, hi = (float(x) for x in v.split(","))
+        log = ranges[k][2]
+        if not (lo < hi and (lo > 0 or not log)):
+            raise SystemExit(f"--range {o}: need lo < hi (and lo > 0 for a log-scaled knob)")
+        ranges[k] = (lo, hi, log)
+    return ranges
 
 
 def fmt(p):
@@ -454,6 +483,11 @@ def main():
     s1.add_argument("--grid-dbias", type=float, default=L.GRID_DBIAS)
     s1.add_argument("--tie-frac", type=float, default=L.TIE_FRAC)
     s1.add_argument("--tie-max", type=int, default=L.TIE_MAX)
+    s1.add_argument("--range", action="append", metavar="KNOB=LO,HI",
+                    help="F1: replace one knob's search range (user-approved widening)")
+    s1.add_argument("--import-trials", metavar="STAGE1_SUMMARY",
+                    help="F1: start a new search from an earlier one's trials (its stage1_summary.json, "
+                         "in another results folder; read only)")
     s2 = sp.choices["stage2"]
     s2.add_argument("--wo1-seeds", type=int, nargs="+", default=list(L.SEARCH_SEEDS))
     s2.add_argument("--wo1-window", type=int, default=L.WO1_WINDOW)

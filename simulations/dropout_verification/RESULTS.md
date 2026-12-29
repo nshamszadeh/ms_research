@@ -6,6 +6,128 @@ SPIRES state for all entries below: `spires-rl-1.0` at `fc80df2` (`811d1a0` plus
 
 ---
 
+## TD22, Mackey-Glass's side: the regime of Stage 1's trials and low-order activity matching (2026-12-29)
+
+**Viability study (DEBT TD22; handoff steps 1 and 8, Mackey-Glass's side), run by the decisions session.** Not calibration: nothing here is an OP1 result or a reference. User: "Run the two measurements you mentioned at the end of your response. If the primary issue is a calibration mismatch then I don't want to discard the task just yet."
+- **Run:** ORCA job 379771 (orcaga09, whole node, `short`), 8 min 57 s, exit 0, no failed runs. ms_research ee79787 clean, SPIRES fc80df2 clean, `libspires.a` 4009b75c (the H1 build's).
+- **Code and outputs:** script `analysis/td22_mg_regime.py` (sha1 f17f9139), run from `~/research/td22/` on ORCA (outside the clone); outputs in `~/research/td22/out_379771/` (`regime_summary.json`, `match_summary.json`, configs and JSONs), log `td22_mg_379771.out`; not copied to the laptop.
+- **Seeds** 10001–10003; Stage 1's configs and run JSONs read, not modified.
+- **Status of the criteria:** V4 was made reported only on 2026-12-29 (TD22), so the regime numbers below have no pass or fail. The V6 rule (pass 1 only) is applied as agreed.
+
+### Step 1: regime of 16 Stage 1 trials (`mg_op2`, α = 1, 48 runs)
+
+**Sample, by a rule fixed before the run:**
+- (A) the rate-cap table's six bests;
+- (B) with `input_strength` ≥ 16, the best trial in each `bias` band of width 0.1 from −0.3 to 0.5 (−0.3 to −0.2 had no trial; the 0.1–0.2 band is the best trial);
+- (C) the best trial in each cell of mean rate [0.10, 0.15) and [0.30, 0.36) × `input_strength` < 2, 2–8, ≥ 8 (rate 0.10–0.15 at `input_strength` ≥ 8 had no trial).
+
+**Columns:**
+- "mean-driven" is V4's measure: the share of *all* neurons that are active with V̄ ≥ V_th (`score_activity_rules.measures()`);
+- "of active" is the share among active neurons;
+- CV is the mean coefficient of variation of the interspike intervals;
+- c₁ is the mean pairwise correlation at a bin of 1 step.
+
+Validation NRMSE is Stage 1's pooled value.
+
+| trial | (`spectral_radius`, `input_strength`, `bias`) | val. NRMSE | mean rate, per seed | silent | mean-driven (V4) | of active | median V̄ of active | CV | c₁ |
+|---|---|---|---|---|---|---|---|---|---|
+| 357 (best) | 3.74, 19.8, +0.172 | 0.0923 | 0.329 / 0.319 / 0.305 | 0.030 / 0.085 / 0.048 | 0.522 / 0.490 / 0.512 | 0.54 / 0.54 / 0.54 | 2.70 / 2.80 / 3.02 | 2.0–2.1 | 0.045–0.049 |
+| 215 | 3.73, 19.3, +0.316 | 0.0924 | 0.356 / 0.344 / 0.330 | 0.028 / 0.085 / 0.045 | 0.550 / 0.530 / 0.540 | 0.57–0.58 | 4.2–4.5 | 2.0 | 0.034–0.039 |
+| 634 | 3.72, 19.3, +0.267 | 0.0925 | 0.348 / 0.336 / 0.321 | 0.030 / 0.090 / 0.050 | 0.540 / 0.527 / 0.530 | 0.56–0.58 | 3.7–4.0 | 2.0 | 0.037–0.042 |
+| 440 | 4.52, 20.0, +0.055 | 0.0945 | 0.322 / 0.310 / 0.293 | 0.048 / 0.098 / 0.058 | 0.505 / 0.460 / 0.490 | 0.51–0.53 | 1.7–2.6 | 2.0 | 0.037–0.042 |
+| 842 | 5.10, 19.9, −0.058 | 0.0959 | 0.314 / 0.300 / 0.283 | 0.053 / 0.108 / 0.063 | 0.480 / 0.445 / 0.477 | 0.50–0.51 | 0.8–1.6 | 2.0 | 0.033–0.038 |
+| 925 | 3.43, 19.7, +0.439 | 0.0970 | 0.375 / 0.362 / 0.350 | 0.028 / 0.073 / 0.040 | 0.585 / 0.562 / 0.583 | 0.60–0.61 | 4.8–5.8 | 2.0 | 0.032–0.037 |
+| 546 (cap 0.30) | 3.71, 19.9, +0.000 | 0.0984 | 0.295 / 0.287 / 0.274 | 0.038 / 0.093 / 0.050 | 0.470 / 0.460 / 0.480 | 0.49–0.51 | 0.7–1.6 | 2.1 | 0.064–0.068 |
+| 688 | 3.11, 19.6, −0.100 | 0.1190 | 0.258 / 0.252 / 0.245 | 0.038 / 0.073 / 0.055 | 0.435 / 0.425 / 0.458 | 0.45–0.48 | −0.85 to 0.33 | 2.1 | 0.103–0.111 |
+| 831 (cap 0.25) | 2.43, 10.4, +0.048 | 0.1248 | 0.249 / 0.244 / 0.232 | 0.045 / 0.093 / 0.058 | 0.465 / 0.450 / 0.487 | 0.49–0.52 | 0.8–1.6 | 1.9 | 0.069–0.071 |
+| 628 | 2.22, 7.83, +0.304 | 0.1358 | 0.321 / 0.317 / 0.299 | 0.043 / 0.098 / 0.050 | 0.588 / 0.588 / 0.590 | 0.61–0.65 | 3.4–4.2 | 1.6 | 0.023–0.024 |
+| 110 (cap 0.20) | 2.38, 15.7, −0.249 | 0.1669 | 0.198 / 0.191 / 0.189 | 0.058 / 0.095 / 0.080 | 0.370 / 0.335 / 0.362 | 0.37–0.39 | −2.1 to −1.1 | 2.1 | 0.154–0.163 |
+| 742 | 1.53, 3.42, +0.081 | 0.2028 | 0.150 / 0.145 / 0.141 | 0.043 / 0.090 / 0.063 | 0.482 / 0.477 / 0.505 | 0.50–0.54 | 1.0–1.3 | 1.3 | 0.038–0.046 |
+| 0 (cap 0.15, probe point) | 1.50, 2.50, +0.110 | 0.2237 | 0.149 / 0.147 / 0.140 | 0.058 / 0.098 / 0.058 | 0.510 / 0.512 / 0.537 | 0.54–0.57 | 1.3–1.6 | 1.1–1.2 | 0.019–0.026 |
+| 71 (cap 0.10) | 1.81, 5.42, −0.167 | 0.2559 | 0.099 / 0.091 / 0.093 | 0.083 / 0.150 / 0.108 | 0.230 / 0.188 / 0.203 | 0.22–0.25 | −1.2 | 1.6 | 0.116–0.121 |
+| 65 | 1.69, 1.28, +0.104 | 0.2655 | 0.135 / 0.141 / 0.130 | 0.080 / 0.138 / 0.103 | 0.472 / 0.527 / 0.502 | 0.51–0.61 | 1.1–1.8 | 0.9 | 0.003–0.007 |
+| 91 | 3.27, 1.53, +0.205 | 0.3909 | 0.315 / 0.329 / 0.296 | 0.253 / 0.250 / 0.210 | 0.507 / 0.537 / 0.517 | 0.66–0.72 | 4.9–7.5 | 0.9 | 0.000–0.001 |
+
+**What it shows:**
+- **Stage 1's best trial is about half mean-driven, not mostly.** Its V4 measure is 0.522, 0.490 and 0.512 on the three seeds (0.54 of active neurons). The inference recorded on 2026-12-28 ("probably mean-driven", from the rates through the probe table) overstated it. That table gives the share per *neuron* rate bin (99% of neurons firing 0.10–0.15 had V̄ ≥ V_th), not per configuration.
+- **At high input strength the share follows `bias`, and the error hardly moves.** With `input_strength` ≥ 16, the share rises steadily with `bias`:
+
+  | `bias` | −0.10 | −0.06 | +0.00 | +0.06 | +0.17 | +0.27 | +0.32 | +0.44 |
+  |---|---|---|---|---|---|---|---|---|
+  | mean-driven share | 0.43–0.46 | 0.45–0.48 | 0.46–0.48 | 0.46–0.51 | 0.49–0.52 | 0.53–0.54 | 0.53–0.55 | 0.56–0.59 |
+
+  The NRMSE stays within 0.0923–0.0984 from bias −0.06 to +0.44. Trial 842 (bias −0.058) is below 0.5 on every seed at 0.0959, 3.9% above the best. Just below the 16 cut, trial 110 (`input_strength` 15.7, bias −0.25) is at 0.34–0.37 with NRMSE 0.167.
+- **At those trials the median V̄ of active neurons ranges from −0.85 to +5.8, while the share stays at 0.43–0.59.** So V̄ is spread widely across neurons at strong input. This fits each neuron getting its own offset from its input weight times the input's nonzero mean, but that cause is an inference, not measured.
+- **The rate, not the mean-driven share, is what sets the best trials apart.** The sampled trials within 7% of the best error fire at 0.27–0.38 spikes per step. The low-rate trials 0 and 742 (0.14–0.15) are as mean-driven (0.48–0.54) and score 0.20–0.22. Only trial 71 (rate 0.09, bias −0.17) is clearly fluctuation-driven (0.19–0.23), at 0.256.
+- **Irregular and asynchronous throughout.** CV is 1.86–2.17 at `input_strength` ≥ 10 and 0.86–1.36 at `input_strength` ≤ 3.4. Pairwise correlation is at most 0.16 and below 0.05 at the best trials.
+- **The loop gain is measurable at the high rates** (from the same runs' `regime_summary.json`).
+  - Best trial 357: g₀·G_DC 0.649 / 0.606 / 0.635; γ usable (rate ≥ 0.02 and step sizes agree) for 76–81% of neurons; OP3 stationary on every seed.
+  - G's spread across the five γ-handling choices is 4.3% / 7.4% / 7.4%, against 2.2–3.9% at the rate-0.15 probe point (trial 0). The plan's matching tolerance on G is 5%, so the estimation choice alone moves G by more than the tolerance on two seeds at the best trial (TD9).
+  - IQR of ln(rate) 0.85–1.06, below candidate B's 1.376. Only 13–17% of neurons are in the old 0.02–0.15 band; 74–75% fire above 0.15.
+- **Regime penalty, from this sample only** (V4's report measure; best NRMSE with the share ≤ m on every seed, divided by 0.0923). It is an upper bound, since only 16 of the 960 trials have V̄:
+  - m = 0.3: 2.77 (trial 71);
+  - m = 0.5: 1.04 (trial 842);
+  - m = 0.7: 1.00.
+
+### Step 8 (V6) for Mackey-Glass: activity-only matching at α = 0.3 and 0.1 (`mg_run`, 648 runs)
+
+**Setup:**
+- **References:** Stage 1's best trial (357) and the best trial with rate ≤ 0.15 on every seed (trial 0, the probe point), the second standing in for a regime-restricted Stage 1.
+- **Bands:** method D item 3, from each reference's three Stage 1 runs.
+  - Trial 357: rate 0.3177 ± 0.0371, silent 0.0542 ± 0.0843.
+  - Trial 0: rate 0.1454 ± 0.0141, silent 0.0708 ± 0.0693.
+  - The silent fraction's seed spread is large (σ 0.023–0.028), so its band is wide and the rate decides.
+- **Pass 1 (V6 as agreed):** 27 points around the DC-normalized start (`spectral_radius` × 0.25, 0.5, 1; `input_strength` × 0.5, 1, 2; `bias` −0.1, 0, +0.1 in α = 1 units).
+- **Pass 2 (extra, reported apart from V6):** 27 finer points around pass 1's nearest point, run only where pass 1 has no match.
+- **G is not matched here** (activity only), so a match is necessary but not sufficient for method D.
+- **Withheld:** task error at α < 1 is not read or shown (G2 rule), though `mg_run` writes it into its JSONs.
+
+**Points inside the bands on every seed** (knobs in each order's own config units; d is the worst seed's distance, 1 = band edge):
+
+| reference | α | pass 1 (V6) | pass 2 | nearest point and worst-seed d |
+|---|---|---|---|---|
+| 357, rate 0.318 | 0.3 | **8 of 27: V6 met** | not run | d 0.48 at (3.67, 38.9, +0.533) |
+| 357 | 0.1 | **0 of 27: V6 missed** on every seed (rates 0.387–0.496, all above the band) | 0 of 27 (rates 0.358–0.434); pass 3 (below): **18 of 27 matched** | pass 2: d 1.50 at (3.76, 79.6, +0.123), rate too high on every seed (z +1.09 to +1.50); pass 3: d 0.23 at (1.88, 79.6, −0.445) |
+| 0, rate 0.145 | 0.3 | **0 of 27: V6 missed** (nearest d 1.24, seed 10001's rate z +1.24, seed 10003's +1.02) | 3 of 27 matched | d 0.63 at (1.04, 3.47, +0.216) |
+| 0 | 0.1 | **0 of 27: V6 missed** (nearest d 1.24, seed 10001's rate z +1.24) | 1 of 27 matched | d 0.63 at (3.01, 10.0, −0.227) |
+
+**Pass 3, α = 0.1, reference 357** (ORCA job 379835, orcaga16, 1 min 10 s, exit 0, no failed runs; same commits and `libspires.a`; script sha1 2d4f7892, which adds the `--centre` option; the first job's version is kept on ORCA as `td22_mg_regime_f17f9139.py`; output `out_379835/match_best_a0.1_pass3.json`). User: "Yes, run the extended α = 0.1 batch."
+- **Grid:** 27 points below pass 2's nearest point (3.757, 79.62, +0.123): `spectral_radius` and `input_strength` × 0.5, 0.707, 1; `bias` −0.1, −0.05, 0 in α = 1 units (× 5.68).
+- **18 of 27 points inside the bands on every seed.** Nearest d 0.23, at (1.878, 79.62, −0.445): rate 0.326 / 0.313 / 0.315, silent 0.035 / 0.050 / 0.058.
+- The matches lie as low as `spectral_radius` 1.88, 0.088 of the DC-normalized start (21.25), so DC normalization overshoots by about 11× at α = 0.1 (about 3× at α = 0.3).
+
+**What it shows:**
+- **The high-rate reference's activity can be matched at both orders.**
+  - At α = 0.3 it is met by V6's rule.
+  - At α = 0.1 it is missed by V6's rule (pass 1) and met once the grid extends below pass 2's edge (pass 3). V6's 27-point grid was too narrow for an 11× overshoot.
+  - So for activity, the remaining gap at α = 0.1 was the grid, not the order.
+- **The capped reference misses V6 on the coarse grid at both orders, and is matched at both once the grid is refined.** Its rate band (±0.014) is narrow for a 27-point grid with steps of 2× in each knob.
+- **Neither result says whether G can be matched as well.** The earlier probes found G the binding target at α = 0.3 (RESULTS "OP1 feasibility probe").
+
+---
+
+## Mackey-Glass baselines at horizons 6, 17, 50 and 84: how much past the task needs (2026-12-28)
+
+**Characterization, for the choice between a longer horizon and a separate memory task (user: "Yes, run the baselines at horizons 17, 50 and 84").** No reservoir; laptop, single-threaded; not an OP1 result. Same four 200 000-sample series as the horizon-6 entry below, regenerated from `analysis/mg_baselines/dump_series.c` (byte-identical to the 2026-12-24 files). Fit on the 0.6 series, scored on the other three; the three test values agreed to within 0.005 in every row, and the table gives their range midpoint, rounded. `mg_baselines.py` gained two options for this: `--lags` (any list of k) and `--nonlinear`: ridge on 1000 random tanh features of the standardized last k values (feature seed 20261228 + k, λ from 10⁻⁸ to 10² chosen on an 80/20 split of the fit series). The nonlinear model is a stand-in for "a readout that is handed the past k values"; it is not optimal. Command: `mg_baselines.py DIR h --lags 2,4,8,17,34,68,136,272 --nonlinear`. The horizon-6 rows reproduce the earlier entry to all printed digits.
+
+| Predictor, NRMSE out of sample | h = 6 | h = 17 | h = 50 | h = 84 |
+|---|---|---|---|---|
+| Persistence | 0.819 | 1.729 | 0.774 | 1.639 |
+| Best memoryless (binned, 100 bins) | 0.732 | 0.790 | 0.645 | 0.856 |
+| Linear, last k = 4 / 17 / 68 / 272 values | 0.198 / 0.117 / 0.097 / 0.083 | 0.582 / 0.513 / 0.355 / 0.268 | 0.692 / 0.670 / 0.505 / 0.392 | 0.672 / 0.543 / 0.538 / 0.453 |
+| Nonlinear, last k = 2 | 0.241 | 0.253 | 0.393 | 0.426 |
+| Nonlinear, last k = 4 | 0.026 | 0.018 | 0.035 | 0.071 |
+| Nonlinear, last k = 8 | 0.0011 | 0.0004 | 0.0062 | 0.0138 |
+| Nonlinear, last k = 17 / 34 / 68 | < 0.0001 at all three | < 0.0001 at all three | 0.0020 / 0.0015 / 0.0031 | 0.0078 / 0.0071 / 0.0071 |
+| Nonlinear, last k = 136 / 272 | 0.0002 / 0.0022 | 0.0004 / 0.0032 | 0.0055 / 0.0156 | 0.0106 / 0.0288 |
+
+- **At every horizon, the last 8–34 values determine the target almost exactly.** A nonlinear readout of them reaches below 0.0001 (h = 6, 17), 0.0015 (h = 50) and 0.0071 (h = 84). Values older than 34 steps never help it, and at k = 136 and 272 it gets worse, because 1000 random features are spread over more inputs (a limit of this model, not evidence that old values hurt). The series is noise-free and, as these numbers show, still almost fully predictable from a short window 84 steps ahead, so a longer horizon asks for a more precise nonlinear map of a short window, not for a longer memory.
+- **The linear models keep improving with k up to 272 at every horizon**, including h = 6 (0.110 at k = 34, 0.083 at 272). They use extra lags as extra features, to make up for being linear. So the k-lag linear baselines measure memory and nonlinearity together, and are not a measure of how far back the task's information reaches. The horizon-6 entry and DEBT TD5 had read them as showing that the useful memory is a few tens of steps. The conclusion holds, but this nonlinear result is the evidence for it, not the linear plateau, which isn't one.
+- **For the reservoir:** Stage 1's best (0.092 at h = 6, a validation score) is far above what the information in a 17-step window allows (< 0.0001). The reservoir's limit is extracting a nonlinear function of the recent past, not how much past it keeps.
+- Lag autocorrelation ρ(h): 0.664, −0.494, 0.700, −0.343; persistence and the linear-in-x_n fit match √(2(1 − ρ)) and √(1 − ρ²) at each horizon.
+
+---
+
 ## OP1 Stage 1 (α = 1 reference search): stopped at F1, best trial on the `input_strength` edge (2026-12-28)
 
 **OP1, Stage 1, Mackey-Glass, α = 1. Outcome: stopped for the user (F1); no reference chosen.** ORCA job 377347 (orcaga17, whole node, `short`), ms_research ee79787 clean, SPIRES fc80df2 clean, `libspires.a` sha 4009b75c (the H1 build's); after build 377345 and driver tests 377346 (all pass), chained on both. Settings as approved at G0 on 2026-12-28 (plan §5.2, Stage 1): ranges `spectral_radius` [0.05, 8] log, `input_strength` [0.05, 20] log, `bias` [−0.30, 0.50]; TPE, 100 random trials, 960 trials in 48 batches of 20, sampler seed 20261222 + batch; seeds 10001–10003; washout 5120, train 20 000; objective the pooled validation NRMSE (no test NRMSE used or shown). Wall time 38 min 42 s; exit 3 (Slurm shows FAILED, which is how a stop for the user appears). Results in `results/op1/mackey_glass/stage1/` on ORCA (summary, journal, 2 880 run JSONs); not copied to the laptop.

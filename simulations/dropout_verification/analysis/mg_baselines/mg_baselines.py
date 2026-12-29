@@ -11,15 +11,30 @@ target over the window scored, as in the task.
   binned nb        equal-count bins of x_n, the bin's mean } estimates of E[x_{n+h} | x_n]
   linear on k lags least squares on x_n .. x_{n-k+1} (uses memory; context only)
 
-Usage:  python3 mg_baselines.py DIR [h]     (DIR holds s_0.6, s_0.9, s_1.2, s_0.75)
-Run on 2026-12-24 with 200000 samples per series; numbers in DEBT TD3.
+  tanh features    (with --nonlinear) ridge on NF random tanh features of the
+                   last k values: a nonlinear readout given the delays as inputs
+
+Usage:  python3 mg_baselines.py DIR [h] [--lags 2,4,...] [--nonlinear]
+        (DIR holds s_0.6, s_0.9, s_1.2, s_0.75)
+Run on 2026-12-24 with 200000 samples per series, h = 6; numbers in DEBT TD3.
+--lags and --nonlinear added 2026-12-28 for horizons 17, 50 and 84 (RESULTS).
 """
 import sys
 
 import numpy as np
 
-D = sys.argv[1]
-h = int(sys.argv[2]) if len(sys.argv) > 2 else 6
+argv = sys.argv[1:]
+LAGS = [2, 4, 8, 17, 34]
+if "--lags" in argv:
+    i = argv.index("--lags")
+    LAGS = [int(v) for v in argv[i + 1].split(",")]
+    del argv[i:i + 2]
+NONLINEAR = "--nonlinear" in argv
+argv = [a for a in argv if a != "--nonlinear"]
+D = argv[0]
+h = int(argv[1]) if len(argv) > 1 else 6
+NF = 1000            # random tanh features
+FEAT_SEED = 20261228 # fixed, so the features are reproducible
 NAMES = ["0.6", "0.9", "1.2", "0.75"]
 S = {x: np.fromfile(f"{D}/s_{x}.bin") for x in NAMES}
 tr = S["0.6"]
@@ -82,7 +97,52 @@ for name, f in models.items():
     print(f"{name:16s} {out[0]:.4f}  " + "  ".join(f"{o:.4f}   " for o in out[1:])
           + f"   {min(win):.4f} / {np.median(win):.4f} / {max(win):.4f}  (n = {len(win)})")
 print("linear on k lags x_n .. x_{n-k+1} (uses memory):")
-for k in [2, 4, 8, 17, 34]:
+for k in LAGS:
     f = lag_fit(k)
-    print(f"  k = {k:2d}: fit {nrmse(*f(tr)):.4f}  tests "
+    print(f"  k = {k:3d}: fit {nrmse(*f(tr)):.4f}  tests "
           + " ".join(f"{nrmse(*f(S[s])):.4f}" for s in NAMES[1:]))
+
+if NONLINEAR:
+    mu, sd = tr.mean(), tr.std()
+    LAMS = [10.0 ** e for e in range(-8, 3)]
+    CH = 20000
+
+    def tanh_fit(k):
+        rng = np.random.default_rng(FEAT_SEED + k)
+        A = rng.standard_normal((k, NF)) / np.sqrt(k)
+        b = rng.uniform(-1, 1, NF)
+
+        def blocks(s, a0, a1):
+            # rows n = a0 .. a1-1 of the usable range n = k-1 .. len(s)-h-1
+            for c in range(a0, a1, CH):
+                i = np.arange(k - 1 + c, k - 1 + min(c + CH, a1))
+                Z = (np.stack([s[i - j] for j in range(k)], 1) - mu) / sd
+                F = np.tanh(Z @ A + b)
+                yield np.hstack([F, np.ones((len(i), 1))]), s[i + h]
+
+        def gram(s, a0, a1):
+            G = np.zeros((NF + 1, NF + 1)); v = np.zeros(NF + 1)
+            for F, y in blocks(s, a0, a1):
+                G += F.T @ F; v += F.T @ y
+            return G, v
+
+        def score(s, w, a0=0, a1=None):
+            a1 = len(s) - h - k + 1 if a1 is None else a1
+            y = np.concatenate([yy for _, yy in blocks(s, a0, a1)])
+            p = np.concatenate([F @ w for F, _ in blocks(s, a0, a1)])
+            return nrmse(y, p)
+
+        n = len(tr) - h - k + 1
+        cut = int(0.8 * n)
+        G, v = gram(tr, 0, cut)
+        val = {lam: score(tr, np.linalg.solve(G + lam * np.eye(NF + 1), v), cut, n) for lam in LAMS}
+        lam = min(val, key=val.get)
+        G, v = gram(tr, 0, n)
+        w = np.linalg.solve(G + lam * np.eye(NF + 1), v)
+        return lam, val[lam], score(tr, w), [score(S[s], w) for s in NAMES[1:]]
+
+    print(f"ridge on {NF} random tanh features of k lags (nonlinear; lambda by 80/20 on the fit series):")
+    for k in LAGS:
+        lam, v, fit, tests = tanh_fit(k)
+        print(f"  k = {k:3d}: lambda {lam:.0e}  val {v:.4f}  fit {fit:.4f}  tests "
+              + " ".join(f"{t:.4f}" for t in tests))

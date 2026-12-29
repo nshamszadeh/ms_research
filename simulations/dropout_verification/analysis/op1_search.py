@@ -126,13 +126,54 @@ def search(journal, name, ranges, evaluate_batch, *, seed=SEED, batch=BATCH, n_b
     return study
 
 
+def import_trials(journal, name, ranges, records, source):
+    """Fallback F1 (plan §5.2): add an earlier search's valued trials to a new
+    study whose ranges are widened, before its first batch, so TPE starts from
+    them. records: trial_records() of the earlier search. Each imported trial
+    carries user attributes `imported` (= source) and `src_number` (its number
+    in the earlier search) and no `batch`, so search() never counts it as part
+    of a batch. Idempotent: a resumed job finds every import already there and
+    adds nothing. Refuses a study that already has trials of its own, a partial
+    import, and a parameter outside the new ranges. Returns the number of
+    trials imported (now or before)."""
+    optuna = _optuna()
+    study = open_study(journal, name)
+    dists = distributions(ranges)
+    valued = [r for r in records if r.get("state") == "COMPLETE" and r.get("value") is not None
+              and math.isfinite(r["value"])]
+    have = study.get_trials(deepcopy=False)
+    imp = [t for t in have if t.user_attrs.get("imported") is not None]
+    own = [t for t in have if t.user_attrs.get("imported") is None and not t.user_attrs.get("discarded")]
+    if imp:
+        if len(imp) != len(valued) or any(t.user_attrs["imported"] != source for t in imp):
+            raise SystemExit(f"journal holds {len(imp)} imported trials, expected {len(valued)} from {source}")
+        return len(imp)
+    if own:
+        raise SystemExit("journal already has trials of its own; import only into a new study")
+    for r in valued:
+        for k, (lo, hi, _log) in ranges.items():
+            if not lo <= r["params"][k] <= hi:
+                raise SystemExit(f"imported trial {r['number']}: {k} = {r['params'][k]} outside [{lo}, {hi}]")
+    study.add_trials([optuna.trial.create_trial(
+        params={k: float(r["params"][k]) for k in ranges}, distributions=dists, value=float(r["value"]),
+        user_attrs={"imported": source, "src_number": r["number"]}) for r in valued])
+    return len(valued)
+
+
 def trial_records(study):
-    """Every non-discarded trial: number, batch, state, params, value."""
-    return [{"number": t.number, "batch": t.user_attrs.get("batch"), "state": t.state.name,
+    """Every non-discarded trial: number, batch, state, params, value; for an
+    imported trial also `imported` and `src_number`."""
+    out = []
+    for t in sorted(study.get_trials(deepcopy=False), key=lambda t: t.number):
+        if t.user_attrs.get("discarded"):
+            continue
+        r = {"number": t.number, "batch": t.user_attrs.get("batch"), "state": t.state.name,
              "params": dict(t.params), "value": t.value,
              "failed_runs": bool(t.user_attrs.get("failed_runs"))}
-            for t in sorted(study.get_trials(deepcopy=False), key=lambda t: t.number)
-            if not t.user_attrs.get("discarded")]
+        if t.user_attrs.get("imported") is not None:
+            r.update(imported=t.user_attrs["imported"], src_number=t.user_attrs["src_number"])
+        out.append(r)
+    return out
 
 
 def optuna_version():

@@ -7,7 +7,15 @@
 #   sbatch orca/op1_stage.sbatch stage3 --alpha 0.9 --start results/op1/mackey_glass/reference/alpha_1_reference_fixed.cfg
 #   sbatch orca/op1_stage.sbatch activity --alpha 0.1 --points 0.3,0.3,0.11
 #
-# Results go to results/op1/mackey_glass/ (not tracked). Up to 60 runs at a
+# Fallback F1's widened search goes to its own folder, chosen with OP1_RES
+# (the earlier search's folder is only read):
+#
+#   sbatch --export=ALL,OP1_RES=results/op1/mackey_glass_w1 orca/op1_stage.sbatch stage1 \
+#       --range input_strength=0.05,40 --import-trials results/op1/mackey_glass/stage1/stage1_summary.json \
+#       --batches 12 --sampler-seed 20261229 --no-enqueue
+#
+# Results go to results/op1/mackey_glass/ (not tracked), or to OP1_RES
+# (relative to the simulation folder). Up to 60 runs at a
 # time, each single-threaded (timing.sbatch measured the slowdown at 60).
 # Stops on a stale build. The driver's exit code 3 means "stop for the user"
 # (F1, F3b, F6, F9, or no stationary tie-break candidate).
@@ -30,7 +38,7 @@ if ! make -q all; then
     echo "build/ is missing or out of date: run orca/build.sbatch first"; exit 1
 fi
 [ $# -ge 1 ] || { echo "usage: sbatch orca/op1_stage.sbatch <stage> [options]"; exit 1; }
-RES="$SIM_DIR/results/op1/mackey_glass"
+RES="$SIM_DIR/${OP1_RES:-results/op1/mackey_glass}"
 mkdir -p "$RES"
 echo "==== op1_calibrate.py $*"
 set +e

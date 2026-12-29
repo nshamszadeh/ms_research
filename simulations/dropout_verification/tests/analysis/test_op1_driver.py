@@ -157,8 +157,73 @@ def main():
         s1b = json.load(open(p1))
         check(r2.returncode == r.returncode and s1b["trials"] == s1["trials"],
               "stage1 plumbing: rerun resumes from the journal and reproduces the trials")
+        widen_checks(drv, build, root1, p1, s1, d)
     print(f"\nfiles in {d}")
     return finish()
+
+
+def tree_digest(root):
+    import hashlib
+    h = hashlib.sha1()
+    for dp, _, fs in sorted(os.walk(root)):
+        for f in sorted(fs):
+            p = os.path.join(dp, f)
+            h.update(p.encode())
+            h.update(open(p, "rb").read())
+    return h.hexdigest()
+
+
+def widen_checks(drv, build, root1, p1, s1, d):
+    """Fallback F1's widened search (--range, --import-trials): a new search in
+    another folder, started from the earlier trials, with input_strength's top
+    end doubled."""
+    before = tree_digest(root1)
+    root2 = os.path.join(d, "res_w1")
+    w = ["stage1", "--build", build, "--jobs", "8", "--batches", "2", "--batch", "6",
+         "--sampler-seed", "20261229", "--no-enqueue", "--range", "input_strength=0.05,40",
+         "--import-trials", p1]
+    r = subprocess.run(drv + w + ["--out", root2], capture_output=True, text=True)
+    p2 = os.path.join(root2, "stage1", "stage1_summary.json")
+    s2 = json.load(open(p2)) if os.path.exists(p2) else {}
+    ok = r.returncode in (0, 3) and s2.get("n_trials") == len(s1["trials"]) + 12
+    check(ok, f"widen: {len(s1['trials'])} imported + 2 batches of 6 (exit {r.returncode}) {r.stderr[-300:]}")
+    if not ok:
+        return
+    imp = [t for t in s2["trials"] if "imported" in t]
+    new = [t for t in s2["trials"] if "imported" not in t]
+    old = {t["number"]: t for t in s1["trials"]}
+    check(len(imp) == len(s1["trials"]) and s2["imported"]["n_imported"] == len(imp)
+          and all(old[t["src_number"]]["params"] == t["params"] and old[t["src_number"]]["value"] == t["value"]
+                  for t in imp),
+          "widen: every earlier trial imported with its parameters and value")
+    check(s2["ranges"]["input_strength"][:2] == [0.05, 40.0] and s2["imported"]["their_ranges"] == s1["ranges"]
+          and all(0.05 <= t["params"]["input_strength"] <= 40 for t in new)
+          and sorted(t["batch"] for t in new) == [0] * 6 + [1] * 6,
+          "widen: new ranges recorded and used; new trials in batches 0-1")
+    hits = [list(h) for h in L.edge_hits(s2["best_trial"]["params"],
+                                         {k: tuple(v) for k, v in s2["ranges"].items()})]
+    check(hits == s2["edge_hits"], "widen: the edge rule uses the widened ranges")
+    n_run = sum(f.endswith("_run.json") for f in os.listdir(os.path.join(root2, "stage1", "trials")))
+    check(n_run == 12 * 3, f"widen: only the new trials are run ({n_run} run JSONs, expected 36)")
+    check(tree_digest(root1) == before, "widen: the earlier search's folder is unchanged")
+    r2 = subprocess.run(drv + w + ["--out", root2], capture_output=True, text=True)
+    s2b = json.load(open(p2))
+    check(r2.returncode == r.returncode and s2b["trials"] == s2["trials"],
+          "widen: rerun resumes without importing again and reproduces the trials")
+    r3 = subprocess.run(drv + w + ["--out", root1], capture_output=True, text=True)
+    check(r3.returncode not in (0, 3) and "another results folder" in (r3.stdout + r3.stderr)
+          and tree_digest(root1) == before, "widen: refuses to import into the source's own folder")
+    r4 = subprocess.run(drv + w + ["--out", os.path.join(d, "res_w2"), "--search-seeds", "10001", "10002"],
+                        capture_output=True, text=True)
+    check(r4.returncode not in (0, 3) and "seeds" in r4.stderr, "widen: refuses an import made on other seeds")
+    r5 = subprocess.run(drv + ["stage1", "--build", build, "--jobs", "8", "--batches", "1", "--batch", "6",
+                               "--n-startup", "6", "--out", os.path.join(d, "res_w3")], capture_output=True, text=True)
+    r6 = subprocess.run(drv + w + ["--out", os.path.join(d, "res_w3")], capture_output=True, text=True)
+    check(r5.returncode in (0, 3) and r6.returncode not in (0, 3) and "of its own" in r6.stderr,
+          "widen: refuses to import into a study that already has its own trials")
+    r7 = subprocess.run(drv + ["stage1", "--build", build, "--out", os.path.join(d, "res_w4"),
+                               "--range", "gain=1,2"], capture_output=True, text=True)
+    check(r7.returncode not in (0, 3) and "unknown knob" in r7.stderr, "widen: refuses an unknown knob in --range")
 
 
 def finish():
