@@ -6,6 +6,51 @@ SPIRES state for all entries below: `spires-rl-1.0` at `fc80df2` (`811d1a0` plus
 
 ---
 
+## Memory-check tool: known-answer tests pass on the laptop (2026-12-30)
+
+**Tool tests for the memory check at α = 1** (exploration, not calibration; design in `ms_research/technical_documents/fault_theoretical_analysis/memory_check_note.md`). User: "Yes, write the memory-check tool and run the laptop tests". **Outcome: all pass.** The check itself has not run at its five points.
+
+**Code:**
+- `tasks/mackey_glass/mg_memcheck.c` (new; Makefile target `build/mg_memcheck`);
+- `analysis/memcheck_summary.py`;
+- tests `tests/tasks/run_memcheck.sh` (configs `memcheck_states.cfg`, `memcheck_tau1.cfg`) and `tests/analysis/test_memcheck_summary.py`.
+
+**Build:** the laptop's `spires-rl-1.0/lib/libspires.a` is now the copy tracked in the repository since the merge fefc27d. It was built elsewhere with clang's OpenMP and does not link with gcc (undefined `__kmpc_*`). So the tests were built against SPIRES fc80df2, extracted with `git archive` into the session scratchpad and built there with `make CC=gcc`. The SPIRES tree was not touched. `build/mg_run` was relinked against that build too. ms_research dirty (the new files).
+
+**Checks, `run_memcheck.sh` (5 runs, seed 1):**
+- **Reconstruction, exact.** V rebuilt from the logged currents with the α = 1 update equals SPIRES's V at every one of the 25 120 steps (washout and training window), at τ_m = 10 and τ_m = 1: max difference 0, spike mismatches 0. This confirms that at α = 1 the GL update is exactly V = (1 − 1/τ_m)·V_prev + I + b with reset.
+- **Same readout as `mg_run`:** the readout on V has `mg_run`'s validation curve at every λ, and the same reservoir hash.
+- **Zero-memory case (τ_m = 1, leak factor exactly 0):**
+  - carried share 0 for all 228 active neurons;
+  - twin R² 1;
+  - the twin fires exactly the real spikes;
+  - the twin readout's validation curve equals the V readout's (relative difference 0).
+- **Repeat:** a second run of the same (config, seed) gives identical measures.
+- **Guards:** α = 0.9, t_ref = 1, the linear neuron, a fixed λ and `readout_input` = 1 are each refused, with exit 2 and no output.
+- **Summary:** `memcheck_summary.py` runs on the outputs.
+
+**`test_memcheck_summary.py`:** 11 of 11 pass. They check:
+- grouping and sorting;
+- active = rate > 0, with a silent neuron's values ignored;
+- quartiles and dropped nulls;
+- the pooled validation NRMSE, which equals Stage 1's pooling (via `op1_lib.pooled_objective`);
+- that non-memcheck JSONs and duplicate seeds are refused.
+
+**Test config's numbers, printed by the script.** These are a test characterization, not a result. Laptop build, seed 1: a sweep seed, not a search seed. The test config is the old probe point (`spectral_radius` 1.5, `input_strength` 2.5, `bias` 0.11), which is the knob setting of point P0 in the note. P0 itself runs on ORCA, on the search seeds.
+- 379 of 400 neurons active;
+- rate 0.157; the twin's rate 0.086;
+- carried share, median [quartiles] over active neurons: 0.66 [0.48, 0.79];
+- mean steps since the last reset: 10.7 [5.4, 19];
+- twin R²: −0.10 [−0.41, 0.11];
+- the twin fires 34% [18%, 55%] of the real spikes;
+- validation NRMSE: 0.210 on V, 0.363 on the twin, 0.305 on the drive.
+
+So at this low drive the neuron's own memory carries most of V and the readout uses it.
+
+**Run time (laptop):** `mg_memcheck` 20 s per run, `mg_run` 25 s on the same config.
+
+---
+
 ## OP1 Stage 1, exploratory wide search: the error levels off at very strong drive (2026-12-29)
 
 **Exploration, not calibration: nothing here is a reference or an OP1 result.** User: "Widen the search again such that it takes roughly one hour to run on orca. Not necessarily to find the minimum, but just out of curiosity. I want to see what is happening in the wider search space."

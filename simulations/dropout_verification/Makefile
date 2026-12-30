@@ -62,7 +62,7 @@ OP2     := harness/op2.c harness/op2.h
 
 BINS := build/mg_run build/mg_op2 build/mg_wo1 build/tk1_mg_dump build/tk1_unit build/fp1_protocol \
         build/h5_single_neuron build/h6_step_response build/op3_unit build/ridge_numerics_dump \
-        build/regime_unit
+        build/regime_unit build/mg_memcheck
 
 all: $(BINS)
 
@@ -76,6 +76,9 @@ build/mg_op2: tasks/mackey_glass/mg_op2.c $(HARNESS) $(MGTASK) $(OP2) harness/op
 	$(CC) $(CFLAGS) $(DEFS) $(INC) -I$(SPIRES)/src $< $(MGSRC) harness/op2.c harness/op3.c harness/regime.c $(LIBS) -o $@
 
 build/mg_wo1: tasks/mackey_glass/mg_wo1.c $(HARNESS) $(MGTASK) | build
+	$(CC) $(CFLAGS) $(DEFS) $(INC) $< $(MGSRC) $(LIBS) -o $@
+
+build/mg_memcheck: tasks/mackey_glass/mg_memcheck.c $(HARNESS) $(MGTASK) | build
 	$(CC) $(CFLAGS) $(DEFS) $(INC) $< $(MGSRC) $(LIBS) -o $@
 
 build/regime_unit: tests/tasks/regime_unit.c $(HARNESS) harness/regime.c harness/regime.h | build
