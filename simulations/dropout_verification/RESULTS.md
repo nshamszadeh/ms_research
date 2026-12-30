@@ -6,6 +6,76 @@ SPIRES state for all entries below: `spires-rl-1.0` at `fc80df2` (`811d1a0` plus
 
 ---
 
+## Configurable λ grid: known-answer tests pass on the laptop (2026-12-30)
+
+**Tool change for the wider-λ re-scoring** (design: `ms_research/technical_documents/fault_theoretical_analysis/lambda_rescore_note.md`). User: "Yes, write the code change and run the laptop tests". **Outcome: all pass.** Nothing has been re-scored yet.
+
+**Code:**
+- task keys `lambda_lo` and `lambda_hi` (integer exponents, default −14 and 2, at most 32 values), read in `tasks/mackey_glass/mg_task.c`, `mg_task.h`;
+- used by `mg_run.c` and `mg_memcheck.c`, which no longer hard-code the 17-point grid;
+- the JSON gains `lambda_grid_exponents` only for a non-default grid;
+- `ridge_numerics_dump` (TD7) keeps its own grid;
+- new test script `tests/tasks/run_lambda_grid.sh`.
+
+**Build:** as for the memory-check tool, against SPIRES fc80df2 built in the session scratchpad (the laptop's tracked `libspires.a` doesn't link with gcc). `build/mg_wo1` was relinked against it too.
+
+**Checks** (`run_lambda_grid.sh`, `memcheck_states.cfg`, seeds 1 and 2):
+- **Defaults:**
+  - no keys and explicit default keys give the same JSON, with no exponents key;
+  - the grid is 17 values, 10⁻¹⁴ to 10².
+- **Shared points:**
+  - with `lambda_hi = 10`, `mg_run`'s first 17 validation values equal the default run's exactly, then 8 more follow;
+  - the same holds for all three `mg_memcheck` readouts;
+  - `mg_memcheck`'s V readout equals `mg_run`'s on the wide grid;
+  - the exponents are recorded.
+- **Top of the grid:** validation NRMSE 1.0000 at 10¹⁰, the largest on the grid: the readout is the constant prediction there, so the grid reaches underfitting.
+- **Choice:**
+  - `mg_run` picks the grid's argmin (10³ on seed 1), and the edge flag is correct;
+  - `mg_pick_lambda.py` accepts the 25-point grid and picks the pooled argmin (10² over seeds 1 and 2).
+- **Guards:** `lambda_lo` > `lambda_hi`, a non-integer exponent and 33 values are each refused, with exit 2 and no output.
+- **Unchanged against the code before the change** (by hand, not in the script). `mg_run`, `mg_memcheck` and `mg_wo1` were built from ms_research HEAD d0697bd, extracted with `git archive` into the scratchpad. On the same config and seed, their JSON equals the new programs' default JSON, meta and wall time aside. Configs: `memcheck_states.cfg` for `mg_run` and `mg_memcheck`, `wo1_states.cfg` for `mg_wo1`.
+- **`run_memcheck.sh` rerun:** all 16 checks pass.
+
+**Test config's wide-grid curve, seed 1.** This is a test characterization, not a result; the knobs are the old probe point, P0. Validation NRMSE:
+- 0.2107 at 10⁰, 0.2106 at 10¹, 0.2101 at 10², 0.2095 at 10³;
+- then 0.2263 at 10⁴, 0.318 at 10⁵, 0.684 at 10⁶, and 1.000 at 10¹⁰.
+
+So at this point the minimum is just above the old grid's top, 0.3% lower than at 10², and λ underfits from 10⁴ on.
+
+---
+
+## Stage 1's λ: at the grid's top edge for 95% of trials, because the grid never reaches a regularizing λ (2026-12-30)
+
+**Read-only count on ORCA**, no new runs. User: "Yes, run the read-only lambda count on ORCA".
+- **Script:** piped over ssh and kept in the session scratchpad as `memcheck/lambda_count.py`; nothing was written on ORCA.
+- **What it read:** all 9 000 saved Stage 1 run JSONs (3 000 trials × 3 seeds) in `results/op1/mackey_glass{,_w1,_explore}/stage1/trials/`, pooled exactly as Stage 1 pools (`op1_lib.pooled_objective`).
+- **Measured:** validation NRMSE at α = 1 only.
+
+**Counts:**
+- **Pooled λ at the top edge (10²):** 2 857 of 3 000 trials (95.2%). At the bottom edge (10⁻¹⁴): 29. Inside the grid: 114.
+- **Per seed:** 8 183 of 9 000 seed runs have their own minimum at 10².
+- **Among the best trials:** 14 of the best 15, 47 of 50, 94 of 100, 286 of 300 and 959 of 1 000.
+- **By `input_strength` band:** the top-edge share is 77–99% in every band. It is 99.1% at 8–20 and 94–98% from 20 up.
+
+**How much the edge costs.** The ratio v(10²)/v(10¹) is the pooled validation NRMSE at 10² divided by that at 10¹. Among top-edge trials in the best 1 000 its median is 0.9997 (minimum 0.9969). At the memory check's five points, each seed's whole curve is flat over the grid:
+- P0, seed 10001: 0.2211 from 10⁻¹⁴ to 10¹, then 0.2209 at 10²;
+- P20: 0.0939, then 0.0937;
+- P320: 0.0764 at every λ.
+
+The twin readouts are as flat: v(10²)/v(10¹) is 0.9991–1.0001 at all 15 runs. The drive readout's curve rises at 10² (1.001–1.024).
+
+**What it shows:**
+- **The flat curve is not a sign that λ is near its optimum.** Over 16 decades of λ the readout on V is effectively unregularized: the SVD solve's rounding-noise cut (TD7) does the only regularizing. λ only starts to act at 10².
+- **Likely cause (not checked):** the post-reset V is not normalized, and at these drives its scale is large, so λ ≤ 10² is small next to the features' singular values squared.
+- **So Stage 1's objective is, in effect, the unregularized validation error of every trial.** Whether a larger λ, in the range where it acts, would lower the errors or reorder the trials is unknown. The data in hand can't tell.
+- **The twin-to-V ratio of about 2 in the memory check is unlikely to come from the λ grid at the λ values tested, since both curves are flat.** A larger λ could still change it.
+- **Correction:** the λ paragraph of the entry below said that "a wider grid might lower the validation errors". It might, but the evidence here is that the whole grid sits below where λ acts, not that the error is still falling at its edge.
+- **Not checked:** the bottom-edge trials (29) and the interior ones.
+
+**What would settle it:** re-scoring some trials with a λ grid that reaches higher, for example up to 10⁸. That needs a small code change (the grid is fixed in `mg_run`; NLAM, LAM0) and new runs, so it isn't done here. Recorded in DEBT TD21 for the user.
+
+---
+
 ## Memory check at α = 1: strong drive does not swamp the neuron's own memory (2026-12-30)
 
 **Exploration, not calibration: nothing here is a reference or an OP1 result.** Design: `ms_research/technical_documents/fault_theoretical_analysis/memory_check_note.md`. User: "Yes, run the five commands on ORCA".

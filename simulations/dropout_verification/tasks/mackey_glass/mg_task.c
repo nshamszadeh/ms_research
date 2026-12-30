@@ -55,7 +55,28 @@ int mg_task_read(hr_kv *kv, const hr_config *c, mg_task *t)
         if (end == t->lam_s || *end || !(t->lam_fixed >= 0)) { fprintf(stderr, "lambda: auto or a number >= 0\n"); return -1; }
     }
     if (t->Ttr < 10 || t->Tte < 2 || t->hz < 1) { fprintf(stderr, "train, test or horizon too small\n"); return -1; }
+    /* The lambda = auto grid (wider-lambda re-scoring, 2026-12-30). */
+    const double lo = hr_kv_num(kv, "lambda_lo", MG_LAM_LO_DEFAULT);
+    const double hi = hr_kv_num(kv, "lambda_hi", MG_LAM_HI_DEFAULT);
+    if (lo != floor(lo) || hi != floor(hi) || lo < -300 || hi > 300 || lo > hi || hi - lo + 1 > MG_MAXLAM) {
+        fprintf(stderr, "lambda_lo, lambda_hi: integer exponents, lo <= hi, at most %d values\n", MG_MAXLAM);
+        return -1;
+    }
+    t->lam_lo = (int)lo;
+    t->lam_hi = (int)hi;
+    t->nlam = t->lam_hi - t->lam_lo + 1;
     return 0;
+}
+
+int mg_task_lambda_grid(const mg_task *t, double *grid)
+{
+    for (int i = 0; i < t->nlam; i++) grid[i] = pow(10.0, t->lam_lo + i);
+    return t->nlam;
+}
+
+int mg_task_lambda_grid_custom(const mg_task *t)
+{
+    return t->lam_lo != MG_LAM_LO_DEFAULT || t->lam_hi != MG_LAM_HI_DEFAULT;
 }
 
 int mg_task_series(mg_task *t, uint64_t task_seed)

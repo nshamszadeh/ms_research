@@ -12,7 +12,8 @@
  *   2. Training run: washout, then record post-reset V (D11) for `train` steps.
  *   3. Readout: ridge with an unpenalized bias. lambda = auto: fit on the
  *      first 80% of the training window, pick the lambda of lowest NRMSE on
- *      the last 20% from 1e-14 .. 1e2 (factor 10), refit on the whole window.
+ *      the last 20% from 1e-14 .. 1e2 (factor 10; the keys lambda_lo and
+ *      lambda_hi widen it, mg_task.h), refit on the whole window.
  *      Or a fixed number.
  *   4. For each f in fault_fracs (ascending; f = 0 first): fault the next
  *      neurons of pi_s up to round(f N), reset the neurons, run the washout
@@ -41,8 +42,6 @@
 #include "mg_task.h"
 
 #define MAXF MG_MAXF
-#define NLAM 17   /* 1e-14 .. 1e2 */
-#define LAM0 (-14)
 
 int main(int argc, char **argv)
 {
@@ -113,14 +112,14 @@ int main(int argc, char **argv)
     }
 
     /* Readout */
-    double lam_grid[NLAM], val[NLAM], b;
+    double lam_grid[MG_MAXLAM], val[MG_MAXLAM], b;
+    const int NLAM = mg_task_lambda_grid(&tk, lam_grid);   /* 17 by default: 1e-14 .. 1e2 */
     const size_t Tfit = Ttr * 8 / 10, Tval = Ttr - Tfit;
     double lambda = lam_fixed;
     int nl = 0;
     if (lam_auto) {
-        double best = INFINITY, *Wp = malloc(sizeof(double) * NLAM * FX), bp[NLAM];
-        for (int i = 0; i < NLAM; i++) lam_grid[i] = pow(10.0, LAM0 + i);
-        if (!Wp || hr_ridge_path(Xtr, Tfit, FX, y_tr, 1, lam_grid, NLAM, Wp, bp)) {
+        double best = INFINITY, *Wp = malloc(sizeof(double) * NLAM * FX), bp[MG_MAXLAM];
+        if (!Wp || hr_ridge_path(Xtr, Tfit, FX, y_tr, 1, lam_grid, (size_t)NLAM, Wp, bp)) {
             fprintf(stderr, "ridge failed\n");
             return 1;
         }
@@ -208,6 +207,8 @@ int main(int argc, char **argv)
             fprintf(f, "%s[%.0e, %.10g]", i ? ", " : "", lam_grid[i], isfinite(val[i]) ? val[i] : -1.0);
         fprintf(f, "], \"lambda_at_grid_edge\": %s",
                 lambda == lam_grid[0] || lambda == lam_grid[NLAM - 1] ? "true" : "false");
+        if (mg_task_lambda_grid_custom(&tk))   /* absent at the default grid: JSON unchanged */
+            fprintf(f, ", \"lambda_grid_exponents\": [%d, %d]", tk.lam_lo, tk.lam_hi);
     }
     fprintf(f, ",\n    \"w\": [");
     for (size_t j = 0; j < N; j++) fprintf(f, "%s%.17g", j ? ", " : "", W[j]);

@@ -37,7 +37,8 @@
  *     twin_rate     twin spikes / steps
  * (null where the denominator is 0). Readouts, as mg_run's lambda = auto:
  * fit on the first 80% of the window, validation NRMSE on the last 20% for
- * lambda 1e-14 .. 1e2, on three feature sets: "V" (post-reset V, the plan's
+ * lambda 1e-14 .. 1e2 (or the grid lambda_lo / lambda_hi set, mg_task.h),
+ * on three feature sets: "V" (post-reset V, the plan's
  * readout; equals mg_run's validation), "twin" (twin V), "drive" (D).
  *
  * Usage: mg_memcheck <config> <seed> <out.json>
@@ -49,9 +50,6 @@
 #include <string.h>
 #include "harness.h"
 #include "mg_task.h"
-
-#define NLAM 17   /* 1e-14 .. 1e2, as mg_run */
-#define LAM0 (-14)
 
 static void jnum(FILE *f, double x)
 {
@@ -68,13 +66,13 @@ static void jarr(FILE *f, const char *name, const double *x, size_t n, int last)
 
 /* Validation NRMSE per lambda, as mg_run's lambda = auto. */
 static int validation(const double *X, size_t T, size_t F, const double *y, const double *lam,
-                      double *val)
+                      int nlam, double *val)
 {
     const size_t Tfit = T * 8 / 10, Tval = T - Tfit;
-    double *Wp = malloc(sizeof(double) * NLAM * F), bp[NLAM], *pred = malloc(sizeof(double) * Tval);
+    double *Wp = malloc(sizeof(double) * (size_t)nlam * F), bp[MG_MAXLAM], *pred = malloc(sizeof(double) * Tval);
     int rc = -1;
-    if (!Wp || !pred || hr_ridge_path(X, Tfit, F, y, 1, lam, NLAM, Wp, bp)) goto out;
-    for (int i = 0; i < NLAM; i++) {
+    if (!Wp || !pred || hr_ridge_path(X, Tfit, F, y, 1, lam, (size_t)nlam, Wp, bp)) goto out;
+    for (int i = 0; i < nlam; i++) {
         hr_predict(X + Tfit * F, Tval, F, Wp + (size_t)i * F, &bp[i], 1, pred);
         val[i] = hr_nrmse(pred, y + Tfit, Tval);
     }
@@ -201,10 +199,10 @@ int main(int argc, char **argv)
     }
 
     /* Readouts: validation NRMSE only */
-    double lam[NLAM], valV[NLAM], valT[NLAM], valD[NLAM];
-    for (int i = 0; i < NLAM; i++) lam[i] = pow(10.0, LAM0 + i);
-    if (validation(XV, Ttr, N, tk.y_tr, lam, valV) || validation(XT, Ttr, N, tk.y_tr, lam, valT)
-        || validation(XD, Ttr, N, tk.y_tr, lam, valD)) {
+    double lam[MG_MAXLAM], valV[MG_MAXLAM], valT[MG_MAXLAM], valD[MG_MAXLAM];
+    const int NLAM = mg_task_lambda_grid(&tk, lam);   /* 17 by default: 1e-14 .. 1e2, as mg_run */
+    if (validation(XV, Ttr, N, tk.y_tr, lam, NLAM, valV) || validation(XT, Ttr, N, tk.y_tr, lam, NLAM, valT)
+        || validation(XD, Ttr, N, tk.y_tr, lam, NLAM, valD)) {
         fprintf(stderr, "ridge failed\n");
         return 1;
     }
@@ -235,6 +233,8 @@ int main(int argc, char **argv)
     jarr(f, "extra_frac", extra, N, 0);
     jarr(f, "twin_rate", trate, N, 0);
     fprintf(f, "    \"readouts\": {\"split\": \"fit first 80%% of the training window, validate last 20%%\"");
+    if (mg_task_lambda_grid_custom(&tk))   /* absent at the default grid: JSON unchanged */
+        fprintf(f, ", \"lambda_grid_exponents\": [%d, %d]", tk.lam_lo, tk.lam_hi);
     const char *nm[3] = {"V", "twin", "drive"};
     const double *vv[3] = {valV, valT, valD};
     for (int k = 0; k < 3; k++) {
