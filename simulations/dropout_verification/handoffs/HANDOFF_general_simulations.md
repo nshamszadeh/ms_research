@@ -1,5 +1,7 @@
 # Handoff: dropout simulations (general)
 
+**Update 2026-12-29:** for the user's main session (general thesis work, decisions, coordinating other sessions), start from `handoffs/HANDOFF_main_session.md`; it has the newer state of OP1 (Mackey-Glass kept as the first task, NARMA-n dropped, Stage 1 widened and explored) and the open items. This file's rules still apply; its "Where things stand" is dated where the two differ.
+
 **Read this first.** It says where the work stands and what to do next, for a new agent session. Update it at the end of every session. Sessions with a narrower job have their own handoff in this folder (`handoffs/README.md` lists them); they still follow this file's rules.
 
 **Paths:** relative to `ms_research/simulations/dropout_verification/` (the simulation folder) unless they start with `ms_research/`. This file lives in its `handoffs/` subfolder (moved there 2026-12-21; it was `HANDOFF.md` in the simulation folder).
@@ -85,7 +87,7 @@ The tasks are Mackey-Glass, N-MNIST and cart-pole, over α = 0.1–1.0 and fault
 
 **Measured:** 0.575 ms per step at N = 400, L = 1024, single-threaded. The laptop delivers only about 7.9 single-core equivalents under full load.
 
-**OP1 (calibration) as of 2026-12-28 (`handoffs/HANDOFF_calibration_method_D.md`, Status).** The method D driver is written and tested (laptop and ORCA). Gate G0 is half done: washout, WO1, seeds and Stage 1's settings decided; the rest is open. Stage 1 ran on ORCA (job 377347) and stopped at F1: the lowest validation error (0.092) sits at the top of the `input_strength` range in a high-rate regime (0.32 spikes per step). The user decides next what to do about the edge (RESULTS, top entry; DEBT TD21), and has asked how well the six-step horizon suits a long-memory study (DEBT TD5, "Literature check").
+**OP1 (calibration) as of 2026-12-28 (`handoffs/HANDOFF_calibration_method_D.md`, Status).** The method D driver is written and tested (laptop and ORCA). Gate G0 is half done: washout, WO1, seeds and Stage 1's settings decided; the rest is open. Stage 1 ran on ORCA (job 377347) and stopped at F1: the lowest validation error (0.092) sits at the top of the `input_strength` range in a high-rate regime (0.32 spikes per step). The user decides next what to do about the edge (RESULTS, top entry; DEBT TD21), and has asked how well the six-step horizon suits a long-memory study (DEBT TD5, "Literature check"). **Update 2026-12-29:** Mackey-Glass stays the first task (NARMA-n dropped; TD22), IPC is to be added as a measure (TD23), and F1 was widened once and then explored (best 0.0746, levelling off at very strong drive). Current state and open items: `handoffs/HANDOFF_main_session.md`.
 
 **ORCA is ready for OP1 (2026-12-24; RESULTS "ORCA setup and H1 on ORCA"; `orca/README.md`).**
 - **Code:** both repositories are cloned under `~/research/` on ORCA. They reach it by the user committing and pushing, then `git pull` there.

@@ -1,5 +1,7 @@
 # Handoff: continuing the decisions session on Mackey-Glass and the first task
 
+**Superseded 2026-12-29 by `handoffs/HANDOFF_main_session.md`, which a new session should start from.** Kept as a record: the D1–D7 texts and the account of the Mackey-Glass regime measurements below are referenced from DEBT TD21 and TD22.
+
 **For:** an agent session that continues the decisions session of 2026-12-28 and 2026-12-29. That session helped the user decide whether Mackey-Glass can stay the first task, ran the Mackey-Glass side of the viability study's measurements, and drafted plan corrections. You pick up where it stopped: the open calibration decisions that keeping Mackey-Glass needs (the user kept it on 2026-12-29).
 
 **Written:** 2026-12-29 by Claude (decisions session), at the user's request ("Write a handoff document for an agent to continue this session where we are leaving off").
@@ -142,7 +144,7 @@ The rest of the bullet stays ("the edge rule (step 2) catches a best trial that 
    - the F6 code change in `op1_calibrate.py`, to propose to the calibration session;
    - revisiting D7's wording once F1 is decided.
 2. **~~The user's choice of first task~~: decided 2026-12-29,** Mackey-Glass (see Status). The decisions below now all apply.
-3. **F1 for Mackey-Glass's Stage 1** (TD21). **Decided 2026-12-29: widen `input_strength` once, to [0.05, 40]** (user: "Widen input_strength once, draft the ORCA job."). Code, test and job drafted the same day (TD21's F1 bullet); the job needs the user's commit and push, then a `git pull` and two submissions on ORCA, each shown first. The walk-through's figure "about 4% at m = 0.5" below was the cost of keeping the reservoir *less* mean-driven, which no longer has a reason. What the user was shown before deciding:
+3. **F1 for Mackey-Glass's Stage 1** (TD21). **Decided 2026-12-29: widen `input_strength` once, to [0.05, 40]** (user: "Widen input_strength once, draft the ORCA job."). Code, test and job drafted the same day (TD21's F1 bullet); ran the same day (jobs 380844 and 380845, in `results/op1/mackey_glass_w1/`): stopped at F1 again, best 0.0819 at `input_strength` 38.93 of 40 (RESULTS "OP1 Stage 1, widened once"). The next F1 decision (accept the edge at 40, or a second widening) is open. An exploratory wide search followed at the user's request (job 380888, `results/op1/mackey_glass_explore/`; RESULTS "exploratory wide search"): the error levels off near 0.075 beyond `input_strength` about 80, at rates 0.35–0.40; it is not a reference. The walk-through's figure "about 4% at m = 0.5" below was the cost of keeping the reservoir *less* mean-driven, which no longer has a reason. What the user was shown before deciding:
    - **Options:**
      - accept the edge;
      - widen `input_strength` by V5's agreed rule (double the end, at most twice, about 6 CPU-hours per step);

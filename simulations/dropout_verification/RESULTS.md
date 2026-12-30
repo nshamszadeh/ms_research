@@ -6,6 +6,85 @@ SPIRES state for all entries below: `spires-rl-1.0` at `fc80df2` (`811d1a0` plus
 
 ---
 
+## OP1 Stage 1, exploratory wide search: the error levels off at very strong drive (2026-12-29)
+
+**Exploration, not calibration: nothing here is a reference or an OP1 result.** User: "Widen the search again such that it takes roughly one hour to run on orca. Not necessarily to find the minimum, but just out of curiosity. I want to see what is happening in the wider search space."
+
+**Run**
+- **Job:** ORCA job 380888 (orcaga08, whole node, `short`), 46 min 7 s, exit 3 (F1). ms_research 5260aa1 clean, SPIRES fc80df2 clean.
+- **Ranges:**
+  - `input_strength` [0.05, 320] log;
+  - `spectral_radius` [0.05, 32] log;
+  - `bias` [−0.30, 1.0].
+- **Trials:**
+  - 1 200 imported, read only: the trials of jobs 377347 and 380845, from `mackey_glass_w1`'s summary;
+  - 1 800 new, in 90 batches of 20, sampler seed 20261231 + batch, nothing enqueued.
+- **Seeds:** 10001–10003.
+- **Measured:** the pooled validation NRMSE at α = 1 only. No test NRMSE.
+- **Where:** `results/op1/mackey_glass_explore/` on ORCA. The earlier folders are unchanged.
+- **Valued:** all 1 800 new trials; no failed runs.
+
+**Best trial:** trial 1715, at `spectral_radius` 17.3, `input_strength` 317.3, `bias` 0.867.
+- Pooled validation NRMSE 0.0746.
+- Range positions: `input_strength` 0.999 (F1), `spectral_radius` 0.90, `bias` 0.90.
+- Rate 0.367 / 0.353 / 0.354; silent 0.007 / 0.010 / 0.013.
+
+**The error levels off.** Best per band of `input_strength`:
+
+| `input_strength` | trials | best NRMSE |
+|---|---|---|
+| 10–20 | 602 | 0.0923 |
+| 20–40 | 342 | 0.0811 |
+| 40–80 | 252 | 0.0760 |
+| 80–160 | 661 | 0.0749 |
+| 160–320 | 659 | 0.0746 |
+
+- From 80 to 320 the gain is 0.4%.
+- `spectral_radius` levels off the same way: 0.0854 at 2–4, 0.0775 at 4–8, 0.0749 at 8–16, 0.0746 at 16–32.
+- At `input_strength` ≥ 160, every `bias` band from 0.5 to 1.0 is within 0.0746–0.0753. Lower bias costs more: 0.077 at 0.1–0.5, 0.084–0.086 below 0.1.
+- The 15 best trials lie within 0.0746–0.0755, spread over `input_strength` 100–317, `spectral_radius` 12–32 and `bias` 0.55–1.0. Their ratio `input_strength`/`spectral_radius` is 8–20.
+
+**The firing rate hardly moves with drive.**
+- Per run, over the new trials: median 0.370, 90th percentile 0.411, maximum 0.670.
+- At `input_strength` ≥ 80, 1 291 of the 1 320 new trials fire at a mean of 0.35–0.40.
+- The 15 best trials fire at 0.347–0.389, while `input_strength` goes from 40 to 317.
+- Silent fractions at the best trials are 0.7–5.8%.
+
+**Where the search does badly.** Strong recurrence with almost no input fails: 60 new trials score NRMSE above 0.5, worst 1.10, which is worse than persistence (0.819). The worst examples have `spectral_radius` 10–30 and `input_strength` below 0.7. They fire at 0.39–0.44 with 18–29% of neurons silent: self-sustained activity that ignores the input. One run had every neuron silent.
+
+**A reading, not checked:**
+- At this drive the membrane potential is dominated by the present input. Neurons may then act almost like threshold units that fire whenever their drive is positive. That would explain the rate settling near a constant fraction of steps, and the error depending little on scale beyond about 80.
+- If so, the neuron's own memory (its fractional kernel) matters less there. That bears on the thesis question and is worth a check before a reference is chosen in this region. It is not tested here.
+
+---
+
+## OP1 Stage 1, widened once (F1): `input_strength` to 40, best trial on the new edge again (2026-12-29)
+
+**OP1, Stage 1, Mackey-Glass, α = 1, fallback F1's widened search (DEBT TD21; user: "Widen input_strength once, draft the ORCA job."). Outcome: stopped for the user at F1 again; no reference chosen.**
+- **Jobs:**
+  - **Tests, 380844** (orcaga02, 2 min 32 s, exit 0): `test_op1.py`, `test_op1_driver.py` and `test_op1_search.py` all pass, 95 checks, including the 11 new checks of the widened search.
+  - **Search, 380845** (orcaga14, whole node, `short`), chained on the tests: 6 min 32 s, exit 3 (F1). ms_research 5260aa1 clean, SPIRES fc80df2 clean; optuna 4.9.0.
+- **Settings:**
+  - ranges `spectral_radius` [0.05, 8] log, `input_strength` **[0.05, 40]** log, `bias` [−0.30, 0.50];
+  - the 960 trials of job 377347 imported (summary sha1 e284e52c, read only);
+  - 240 new trials in 12 batches of 20, sampler seed 20261229 + batch, nothing enqueued;
+  - seeds 10001–10003; the objective is the pooled validation NRMSE (no test NRMSE used or shown).
+- **Where:** `results/op1/mackey_glass_w1/` on ORCA. Not copied to the laptop. The earlier folder is unchanged.
+- **All 240 new trials valued; no failed runs.**
+- **Best trial 1095:** `spectral_radius` 5.282, `input_strength` 38.93, `bias` 0.429, pooled validation NRMSE **0.0819**, against 0.0923 before widening (11% lower). Its range positions are 0.996 (`input_strength`, log: F1), 0.92 (`spectral_radius`, log) and 0.91 (`bias`). So only `input_strength` is within the 5% edge, but the other two have moved toward their upper ends (they were at 0.85 and 0.59).
+- **The error still falls with `input_strength`, by about 2–4% per band:** best 0.0923 at 16–20, 0.0895 at 24–28, 0.0864 at 28–32, 0.0838 at 32–36, 0.0819 at 36–40. TPE put 148 of the 240 new trials at 36–40 and few in 20–28 (1 at 20–24, 3 at 24–28), so the 20–28 values are thin.
+- **The 15 best trials** (0.0819–0.0837) are all new, with `input_strength` 36.3–39.9, `spectral_radius` 4.5–6.1 and `bias` 0.14–0.44.
+- **At `input_strength` ≥ 32, bias and `spectral_radius` matter little above a point:**
+  - by bias band from 0.1 up: 0.0819–0.0832;
+  - by `spectral_radius` band from 4 up: 0.0819–0.0826 (0.0854 at 3–4, 0.097 at 2–3).
+- **Activity of the 15 best (training window, seeds 10001 / 10002 / 10003):**
+  - mean rate 0.320–0.373 / 0.327–0.355 / 0.320–0.350;
+  - silent 0.020–0.028 / 0.048–0.075 / 0.025–0.040.
+
+  At trial 1095 these are 0.373 / 0.355 / 0.349 and 0.025 / 0.060 / 0.040. Highest mean rate in the new trials: 0.406. The mean-driven share and G were not measured (no `mg_op2` runs, since Stage 1 stopped before its tie-break).
+
+---
+
 ## TD22, Mackey-Glass's side: the regime of Stage 1's trials and low-order activity matching (2026-12-29)
 
 **Viability study (DEBT TD22; handoff steps 1 and 8, Mackey-Glass's side), run by the decisions session.** Not calibration: nothing here is an OP1 result or a reference. User: "Run the two measurements you mentioned at the end of your response. If the primary issue is a calibration mismatch then I don't want to discard the task just yet."
