@@ -65,7 +65,7 @@
 ## Open items, in the order they are likely needed
 
 1. **F1, for the user** (TD21). Accept an edge (at 40, or a point on the plateau the exploration found), or something else. The exploration is new evidence: past about 80 there is almost nothing to gain, and the drive may be swamping the memory the thesis studies. Accepting an edge needs a driver change: at F1 `stage1` always stops; it has no option to go on to its local grid and tie-break from a given search. Present the choice plainly; don't decide it.
-2. **The memory-swamping question** (from item 3 above). Offer the user a check; ask before running it.
+2. **The memory-swamping question** (from item 3 above). Offer the user a check; ask before running it. **Done 2026-12-30** (job 382472; RESULTS "Memory check at α = 1"): not supported for the readout (twin readout about 2× worse at every strong-drive point and seed); spikes nearly threshold-like. New: Stage 1's λ sits at the grid's top edge (10²) at all five trials checked (DEBT TD21), which bears on item 1.
 3. **The F6 code change** in `op1_calibrate.py` (above), with tests. Propose it to the user; it belongs to the calibration code.
 4. **TD9 and G at a high-rate reference:** G's spread across the γ choices already exceeded 5% at trial 357; whatever reference is chosen, this decides whether method D's G match means anything there.
 5. **The rest of gate G0** (TD21 D1d: bands and floors, tie-break, round cap, which mean-level verdict counts; TD18; TD21's "(ask)" items), TD5's open Mackey-Glass choices (including the horizon question in TD5's "Literature check"), and the plan drafts in TD12 still awaiting approval.

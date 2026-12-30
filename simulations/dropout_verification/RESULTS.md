@@ -6,6 +6,51 @@ SPIRES state for all entries below: `spires-rl-1.0` at `fc80df2` (`811d1a0` plus
 
 ---
 
+## Memory check at α = 1: strong drive does not swamp the neuron's own memory (2026-12-30)
+
+**Exploration, not calibration: nothing here is a reference or an OP1 result.** Design: `ms_research/technical_documents/fault_theoretical_analysis/memory_check_note.md`. User: "Yes, run the five commands on ORCA".
+
+**Run**
+- **Jobs:**
+  - build 382471 (orcaga01, 8 s, exit 0): ms_research 693866d clean, SPIRES fc80df2 clean, `libspires.a` 4009b75c (the Stage 1 build's), rebuilt identically;
+  - memory check 382472 (orcaga08, whole node, `short`, 47 s, exit 0), job script `~/research/memcheck/memcheck.sbatch` (sha1 a7dfd219), outside the clone.
+- **Tests first, all pass on ORCA:** `run_memcheck.sh` (every check) and `test_memcheck_summary.py` (11 of 11). The test config's numbers equal the laptop's to all printed digits.
+- **Runs:** `mg_memcheck` on the five Stage 1 trial configs, which were read only and not modified. Seeds 10001–10003, 15 runs, 19 s each, no failures.
+- **Where:** `results/explore/mg_memcheck/` on ORCA (summary sha1 507483ea). Not copied to the laptop.
+- **Measured:** validation NRMSE at α = 1 only.
+- **Cross-check, every run passes:** each run's readout on V reproduces its trial's saved Stage 1 validation curve at every λ, and the reservoir hash. The reconstruction is exact: max difference 0 and no spike mismatches over 25 120 steps.
+
+**Per point.** Median [quartiles] over active neurons, for seeds 10001 / 10002 / 10003. "Carried share" is the share of |carried part| in |carried| + |present drive| on steps without a spike. "Hit" is the fraction of real spikes the memoryless twin also fires. "Extra" is the twin's spikes with no real spike, as a fraction of real spikes. Validation NRMSE is each seed's own minimum over λ; the ratio is twin ÷ V.
+
+| Point (`input_strength`) | rate | carried share | twin R² | hit | extra | val. NRMSE on V | twin ÷ V | drive ÷ V |
+|---|---|---|---|---|---|---|---|---|
+| P0 (2.5) | 0.149 / 0.147 / 0.140 | 0.66 / 0.66 / 0.65 | −0.12 / −0.11 / −0.06 | 0.33 / 0.33 / 0.31 | 0.06 / 0.06 / 0.06 | 0.221 / 0.225 / 0.226 | 1.69 / 1.72 / 1.61 | 1.39 / 1.44 / 1.38 |
+| P20 (19.8) | 0.329 / 0.319 / 0.305 | 0.84 / 0.84 / 0.84 | −0.37 / −0.34 / −0.32 | 0.975 / 0.976 / 0.972 | 0.28 / 0.28 / 0.28 | 0.094 / 0.089 / 0.094 | 2.05 / 2.11 / 2.03 | 1.81 / 1.83 / 1.81 |
+| P40 (38.9) | 0.373 / 0.355 / 0.349 | 0.85 / 0.85 / 0.84 | −0.32 / −0.35 / −0.32 | 0.992 / 0.993 / 0.991 | 0.30 / 0.32 / 0.29 | 0.086 / 0.074 / 0.085 | 2.05 / 2.19 / 2.01 | 1.95 / 2.04 / 1.90 |
+| P80 (118) | 0.388 / 0.367 / 0.363 | 0.85 / 0.85 / 0.85 | −0.34 / −0.40 / −0.35 | 0.999 / 0.999 / 0.999 | 0.36 / 0.38 / 0.34 | 0.075 / 0.074 / 0.076 | 2.08 / 1.88 / 1.98 | 2.08 / 1.88 / 1.97 |
+| P320 (317) | 0.367 / 0.353 / 0.354 | 0.85 / 0.86 / 0.85 | −0.37 / −0.42 / −0.38 | 1.000 / 1.000 / 1.000 | 0.36 / 0.45 / 0.38 | 0.076 / 0.075 / 0.072 | 2.06 / 1.85 / 1.98 | 2.06 / 2.03 / 2.15 |
+
+- **Pooled** validation NRMSE (V / twin / drive):
+  - P0: 0.224 / 0.374 / 0.314;
+  - P20: 0.092 / 0.190 / 0.168;
+  - P40: 0.082 / 0.170 / 0.160;
+  - P80: 0.075 / 0.148 / 0.148;
+  - P320: 0.075 / 0.147 / 0.155.
+
+  The V values equal Stage 1's objective at each trial.
+- **Mean steps since the last reset:** 9.5–11.4 at every point and seed.
+
+**What it shows:**
+- **The reading of 2026-12-29 is not supported for the readout.** It held that very strong drive swamps the neuron's own memory. At every point and every seed, the readout on the memoryless twin is 1.6–2.2 times worse than on the real potential. From P20 upward the ratio is 1.85–2.19, with no trend toward 1 as the drive grows. The carried share rises from 0.65–0.66 at P0 to 0.84–0.86 from P20 on, and stays flat across the plateau. Under the example rule in the note ("negligible if, on every seed, the twin's validation error is within 5% of the real one"), the neuron's memory is not negligible at any point on any seed. That rule was not adopted before the run, so this is a reading, not a verdict.
+- **The spike times, though, are almost entirely set by the present drive at strong drive.** The twin fires 97–98% of the real spikes at P20, 99% at P40, 99.9% at P80, and 100% (rounded) at P320, against 31–33% at P0. So for what the neurons send to each other, they act nearly as threshold units there. What they keep, and the readout uses, is in the sub-threshold potential. The twin also fires 28–45% extra spikes: steps where the present drive crosses threshold but the carried part, which is negative, holds the real neuron below it.
+- **Caution on the carried share (Claude's reading, not checked).** V has no lower bound. At strong drive, much of the carried part may be V climbing back from deep negative excursions, rather than a fine record of past input. The share is computed from magnitudes, so it doesn't separate the two. The readout comparison is the measure that bears on the task.
+
+**New finding about Stage 1's objective: λ sits at the grid's top edge.** The pooled λ of the V readout is 10² at all five points. That is the largest value on the grid (10⁻¹⁴ … 10²). Because these curves equal Stage 1's, Stage 1's objective at these trials was taken at the top of the λ grid. The same holds for the twin readout. The drive readout's λ is inside the grid except at P0, where it is 10⁻¹⁴.
+- **Likely cause, not checked:** the features are not normalized, and V grows with the drive, so a fixed λ penalizes relatively less at stronger drive.
+- **Consequence:** a wider grid might lower the validation errors, and it could change the twin-to-V ratios and Stage 1's ranking of trials. Plan fallback F5 covers a pooled λ at the grid edge, but only from Stage 2 on; Stage 1 doesn't check it. Recorded in DEBT TD21 for the user.
+
+---
+
 ## Memory-check tool: known-answer tests pass on the laptop (2026-12-30)
 
 **Tool tests for the memory check at α = 1** (exploration, not calibration; design in `ms_research/technical_documents/fault_theoretical_analysis/memory_check_note.md`). User: "Yes, write the memory-check tool and run the laptop tests". **Outcome: all pass.** The check itself has not run at its five points.
